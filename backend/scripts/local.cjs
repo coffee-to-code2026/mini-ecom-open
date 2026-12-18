@@ -12,6 +12,7 @@ const tasks = [
   'test:orders',
   'test:trade',
   'test:pages',
+  'test:go',
 ];
 if (!tasks.includes(task)) {
   throw new Error('本地命令支持 ' + tasks.join('、'));

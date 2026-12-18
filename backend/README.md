@@ -1,5 +1,38 @@
 # 本地商城后端
 
+## Go 候选服务
+
+使用 Go 1.25.5 或更高版本。先按下文准备 PostgreSQL 17 和原五次迁移。Go 直接读现有库，启动时检查 22 张表。运行时只需二进制、示例图片、上传卷和环境配置。开发默认监听 127.0.0.1:3102，切换到小程序现有入口时指定 PORT=3100。原服务和 Go 需先停后启，避免重复巡检。
+
+从仓库根目录启动本机开发版。示例使用项目专用 Unix socket，路径中出现空格时需对连接地址中的路径做 URL 编码。
+
+```sh
+ECOM_SOCKET="$PWD/.local/project-resources/dev"
+cd backend/go
+env -u GOROOT go build -o ../dist/mini-ecom-go .
+export NODE_ENV=development
+export DATABASE_URL="postgresql://mini_ecom@localhost:55432/mini_ecom_dev?host=$ECOM_SOCKET"
+../dist/mini-ecom-go
+```
+
+本机开发库连接的 host 参数必须为规范化绝对路径。可用上一级仓库根目录的实际路径作为前缀。开发默认使用项目的上传目录和 miniprogram/assets/mock，开发会话在重启后重新登录。Go 额外校验 MOCK_DIR 为包含 PNG 的绝对目录。生产数据库默认 public，另允许架构文档列出的隔离 schema，拒绝 options、search_path、重复或大小写变体的 schema 参数。配置在启动时读取，端口范围 1 至 65535，运费和免邮门槛分别默认 1000 和 9900 分，范围 0 至 2147483647。微信换码超时 8 秒，单张图片最多 5 MiB。
+
+隔离联调使用 mini_ecom_test 临时 schema 和临时上传目录。测试会启动原 NestJS 作为对照，需先按下文准备后端依赖、Prisma Client 和 dist。更新原服务代码后在项目根目录依次执行以下命令。
+
+```sh
+npm --prefix backend run generate
+npm --prefix backend run build
+npm --prefix backend run local -- test:go
+```
+
+### 部署切换与回退
+
+1. 在 backend/go 运行 `env -u GOROOT CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o ../dist/mini-ecom-go-linux .`。目标是 Linux amd64。容器可使用包含 CA 证书的 Debian 运行镜像，复制二进制并设为入口，使用原上传卷所有者 1000:1000 运行。将示例图片目录只读挂载到 /app/miniprogram/assets/mock，设置 MOCK_DIR 为此路径。
+2. 复用原生产环境的 DATABASE_URL、TENANT_ID、JWT_SECRET、微信配置、运费和 UPLOAD_DIR=/app/uploads 读写卷，保留 transfer.png。设置 NODE_ENV=production、HOST=0.0.0.0、PORT=3100，沿用原容器网络和反向代理。确认五次迁移已应用。现有 Compose 的开发配置用于下文的 NestJS 服务。
+3. 先停旧 API，确认退出后启动单个 Go 实例。检查 GET /api/v1/goods 返回 200 和 X-Mock-Assets-Version，核对 /docs-json 的 73 个生产操作、历史订单及上传文件。启动或检查失败时先停 Go，再用原环境、数据卷和镜像启动旧 API，重复上述检查。
+
+### 原 NestJS 服务
+
 NestJS 通过 Prisma 访问 PostgreSQL 17。服务支持商品目录、登录、资料、地址、购物车、商家维护、图片上传、分销申请与审核、提交订单、人工转账核款、模拟支付、履约、售后退款、评价和经营报表。本地示例使用 [8 份公开数据](../data/demo/) 和 [18 张 PNG](../miniprogram/assets/mock/)。小程序默认访问本机 API，用户可按[快速开始](../README.md#rocket-快速开始5-步跑通-demo)切换买家与店长。
 
 启动后打开 [Swagger](http://127.0.0.1:3100/docs) 试用接口，或直接查看[商品列表](http://127.0.0.1:3100/api/v1/goods)和[冷萃详情](http://127.0.0.1:3100/api/v1/goods/mock-spu-coldbrew)。OpenAPI 文档位于 `/docs-json`。

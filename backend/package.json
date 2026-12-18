@@ -18,7 +18,8 @@
     "test:shop": "node --test test/shop.test.cjs",
     "test:orders": "node --test test/orders.test.cjs",
     "test:pages": "node --test test/pages.test.cjs",
-    "test:trade": "node --test test/trade.test.cjs"
+    "test:trade": "node --test test/trade.test.cjs",
+    "test:go": "node --test test/go.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.14",

@@ -1,0 +1,4165 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/home": {
+      "get": {
+        "operationId": "CatalogController_getHome",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取最新首页配置",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "operationId": "CatalogController_getCategories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取两级分类",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/goods": {
+      "get": {
+        "operationId": "CatalogController_getGoods",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": false,
+            "in": "query",
+            "description": "逗号分隔的商品 ID，按给定顺序分页",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "description": "商品标题关键词",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minPriceCents",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxPriceCents",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "updated",
+              "type": "string",
+              "enum": [
+                "updated",
+                "priceAsc",
+                "priceDesc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsPageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "查询商品或按推荐 ID 顺序读取",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/goods/{id}": {
+      "get": {
+        "operationId": "CatalogController_getGoodsDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoodsDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取商品、规格和 SKU",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/goods/{id}/comments": {
+      "get": {
+        "operationId": "CatalogController_getComments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "queryType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "good",
+                "middle",
+                "bad",
+                "image"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取商品评价",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/goods/{id}/comments/summary": {
+      "get": {
+        "operationId": "CatalogController_getCommentSummary",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取商品评价统计",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/stores": {
+      "get": {
+        "operationId": "CatalogController_getStores",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取启用门店",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "operationId": "BuyerController_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "put": {
+        "operationId": "BuyerController_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/addresses": {
+      "get": {
+        "operationId": "BuyerController_addresses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "post": {
+        "operationId": "BuyerController_addAddress",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/addresses/{id}": {
+      "get": {
+        "operationId": "BuyerController_address",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "put": {
+        "operationId": "BuyerController_updateAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "delete": {
+        "operationId": "BuyerController_deleteAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/addresses/{id}/default": {
+      "put": {
+        "operationId": "BuyerController_setDefault",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/cart": {
+      "get": {
+        "operationId": "BuyerController_cart",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "post": {
+        "operationId": "BuyerController_addCart",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/cart/items/{skuId}": {
+      "put": {
+        "operationId": "BuyerController_updateCart",
+        "parameters": [
+          {
+            "name": "skuId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      },
+      "delete": {
+        "operationId": "BuyerController_removeCart",
+        "parameters": [
+          {
+            "name": "skuId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/cart/selection": {
+      "put": {
+        "operationId": "BuyerController_selectAll",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/cart/invalid": {
+      "delete": {
+        "operationId": "BuyerController_clearInvalid",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{level}": {
+      "get": {
+        "operationId": "AdminController_categories",
+        "parameters": [
+          {
+            "name": "level",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_addCategory",
+        "parameters": [
+          {
+            "name": "level",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{level}/{id}": {
+      "put": {
+        "operationId": "AdminController_updateCategory",
+        "parameters": [
+          {
+            "name": "level",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminController_deleteCategory",
+        "parameters": [
+          {
+            "name": "level",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/goods": {
+      "get": {
+        "operationId": "AdminController_goods",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category1Id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category2Id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_addGoods",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/goods/brief": {
+      "get": {
+        "operationId": "AdminController_brief",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/goods/{id}": {
+      "get": {
+        "operationId": "AdminController_product",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_updateGoods",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminController_deleteGoods",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/stock": {
+      "get": {
+        "operationId": "AdminController_stock",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category1Id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category2Id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/stock/{skuId}": {
+      "post": {
+        "operationId": "AdminController_addStock",
+        "parameters": [
+          {
+            "name": "skuId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/admin/home": {
+      "get": {
+        "operationId": "AdminController_home",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_saveHome",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长"
+        ]
+      }
+    },
+    "/api/v1/auth/wechat": {
+      "post": {
+        "operationId": "WechatController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WechatLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "微信登录"
+        ]
+      }
+    },
+    "/api/v1/files/evidence/{id}": {
+      "get": {
+        "operationId": "FileController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "图片"
+        ]
+      }
+    },
+    "/api/v1/files/transfer/{id}": {
+      "get": {
+        "operationId": "FileController_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "图片"
+        ]
+      }
+    },
+    "/api/v1/files/{purpose}": {
+      "post": {
+        "operationId": "FileController_upload",
+        "parameters": [
+          {
+            "name": "purpose",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "avatar",
+                "catalog",
+                "comment",
+                "evidence",
+                "transfer"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "图片"
+        ]
+      }
+    },
+    "/api/v1/orders": {
+      "post": {
+        "operationId": "OrdersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家订单"
+        ]
+      },
+      "get": {
+        "operationId": "OrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "PENDING_PAYMENT",
+                "PENDING_DELIVERY",
+                "PENDING_RECEIPT",
+                "COMPLETE",
+                "PENDING_REVIEW",
+                "PAYMENT_TIMEOUT",
+                "CANCELED_NOT_PAYMENT",
+                "CANCELED_PAYMENT",
+                "CANCELED_REJECTION"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家订单"
+        ]
+      }
+    },
+    "/api/v1/orders/counts": {
+      "get": {
+        "operationId": "OrdersController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家订单"
+        ]
+      }
+    },
+    "/api/v1/orders/shipping": {
+      "get": {
+        "operationId": "OrdersController_shipping",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家订单"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}": {
+      "get": {
+        "operationId": "OrdersController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家订单"
+        ]
+      },
+      "delete": {
+        "operationId": "TradeController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/admin/orders": {
+      "get": {
+        "operationId": "AdminOrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "PENDING_PAYMENT",
+                "PENDING_DELIVERY",
+                "PENDING_RECEIPT",
+                "COMPLETE",
+                "PENDING_REVIEW",
+                "PAYMENT_TIMEOUT",
+                "CANCELED_NOT_PAYMENT",
+                "CANCELED_PAYMENT",
+                "CANCELED_REJECTION"
+              ]
+            }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长订单"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}": {
+      "get": {
+        "operationId": "AdminOrdersController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长订单"
+        ]
+      }
+    },
+    "/api/v1/distribution/me": {
+      "get": {
+        "operationId": "DistributionController_detail",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "分销"
+        ]
+      }
+    },
+    "/api/v1/distribution/apply": {
+      "post": {
+        "operationId": "DistributionController_apply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "分销"
+        ]
+      }
+    },
+    "/api/v1/admin/distributors": {
+      "get": {
+        "operationId": "DistributorAdminController_list",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长分销审核"
+        ]
+      }
+    },
+    "/api/v1/admin/distributors/{id}/review": {
+      "post": {
+        "operationId": "DistributorAdminController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长分销审核"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/payment": {
+      "get": {
+        "operationId": "TradeController_payment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/transfer-code": {
+      "get": {
+        "operationId": "TradeController_transferCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/transfer": {
+      "post": {
+        "operationId": "TradeController_submitTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferProof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/cancel": {
+      "post": {
+        "operationId": "TradeController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cancellation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/confirm": {
+      "post": {
+        "operationId": "TradeController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/comments": {
+      "post": {
+        "operationId": "TradeController_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家交易"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/review-transfer": {
+      "post": {
+        "operationId": "FulfillmentController_reviewTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长履约"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/ship": {
+      "post": {
+        "operationId": "FulfillmentController_ship",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Logistics"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长履约"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/pickup": {
+      "post": {
+        "operationId": "FulfillmentController_pickup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Remark"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长履约"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/logistics": {
+      "put": {
+        "operationId": "FulfillmentController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Logistics"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长履约"
+        ]
+      }
+    },
+    "/api/v1/after-sales": {
+      "get": {
+        "operationId": "AfterSalesController_list",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家售后"
+        ]
+      },
+      "post": {
+        "operationId": "AfterSalesController_apply",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Claim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家售后"
+        ]
+      }
+    },
+    "/api/v1/after-sales/{id}": {
+      "get": {
+        "operationId": "AfterSalesController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家售后"
+        ]
+      }
+    },
+    "/api/v1/after-sales/{id}/revoke": {
+      "post": {
+        "operationId": "AfterSalesController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家售后"
+        ]
+      }
+    },
+    "/api/v1/after-sales/{id}/logistics": {
+      "put": {
+        "operationId": "AfterSalesController_logistics",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Logistics"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "买家售后"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales": {
+      "get": {
+        "operationId": "AdminAfterSalesController_list",
+        "parameters": [
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长售后"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales/{id}": {
+      "get": {
+        "operationId": "AdminAfterSalesController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长售后"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales/{id}/review": {
+      "post": {
+        "operationId": "AdminAfterSalesController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewClaim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长售后"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales/{id}/receive": {
+      "post": {
+        "operationId": "AdminAfterSalesController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveReturn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长售后"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales/{id}/close": {
+      "post": {
+        "operationId": "AdminAfterSalesController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Remark"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长售后"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/overview": {
+      "get": {
+        "operationId": "ReportsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长报表"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/distributors/{id}/orders": {
+      "get": {
+        "operationId": "ReportsController_ordersByDistributor",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "店长报表"
+        ]
+      }
+    },
+    "/api/v1/auth/dev-login": {
+      "post": {
+        "operationId": "DevLoginController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "开发登录"
+        ]
+      }
+    },
+    "/api/v1/distribution/referrer": {
+      "put": {
+        "operationId": "DevReferralController_setReferrer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Referral"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "开发推荐关系"
+        ]
+      }
+    },
+    "/api/v1/orders/{id}/mock-pay": {
+      "post": {
+        "operationId": "MockFundsController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "本地模拟资金"
+        ]
+      }
+    },
+    "/api/v1/admin/after-sales/{id}/mock-refund": {
+      "post": {
+        "operationId": "MockFundsController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "本地模拟资金"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "极简电商 · 本地商城",
+    "description": "价格单位为分，图片路径相对于本站。 开发登录可选 buyer-a、buyer-b 或 manager，复制 accessToken 到 Authorize 即可调试。",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "HomeResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "searchPlaceholder": {
+            "type": "string"
+          },
+          "swiper": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tabList": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "searchPlaceholder",
+          "swiper",
+          "tabList",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CategoryChildDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "thumbnail"
+        ]
+      },
+      "CategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryChildDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "thumbnail",
+          "children"
+        ]
+      },
+      "GoodsSkuDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "skuId": {
+            "type": "string"
+          },
+          "spuId": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "specValues": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "priceCents": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "number"
+          },
+          "soldQuantity": {
+            "type": "number"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "skuId",
+          "spuId",
+          "image",
+          "specValues",
+          "priceCents",
+          "stock",
+          "soldQuantity",
+          "isDefault",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "GoodsListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "spuCode": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "primaryImage": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "desc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSalePriceCents": {
+            "type": "number"
+          },
+          "maxLinePriceCents": {
+            "type": "number"
+          },
+          "soldNum": {
+            "type": "number"
+          },
+          "spuStockQuantity": {
+            "type": "number"
+          },
+          "isPutOnSale": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "defaultSku": {
+            "nullable": true,
+            "description": "默认 SKU 的 specValues 含 specId、specValueId、specTitle 和 specValue",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoodsSkuDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "spuCode",
+          "title",
+          "primaryImage",
+          "images",
+          "desc",
+          "minSalePriceCents",
+          "maxLinePriceCents",
+          "soldNum",
+          "spuStockQuantity",
+          "isPutOnSale",
+          "tags",
+          "categoryId",
+          "defaultSku",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "GoodsPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoodsListItemDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "GoodsSpecDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "specId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "spuId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "specId",
+          "title",
+          "values",
+          "sortOrder",
+          "spuId"
+        ]
+      },
+      "GoodsDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "spuCode": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "primaryImage": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "desc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSalePriceCents": {
+            "type": "number"
+          },
+          "maxLinePriceCents": {
+            "type": "number"
+          },
+          "soldNum": {
+            "type": "number"
+          },
+          "spuStockQuantity": {
+            "type": "number"
+          },
+          "isPutOnSale": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "defaultSku": {
+            "nullable": true,
+            "description": "默认 SKU 的 specValues 含 specId、specValueId、specTitle 和 specValue",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoodsSkuDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoodsSpecDto"
+            }
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoodsSkuDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "spuCode",
+          "title",
+          "primaryImage",
+          "images",
+          "desc",
+          "minSalePriceCents",
+          "maxLinePriceCents",
+          "soldNum",
+          "spuStockQuantity",
+          "isPutOnSale",
+          "tags",
+          "categoryId",
+          "defaultSku",
+          "createdAt",
+          "updatedAt",
+          "specs",
+          "skus"
+        ]
+      },
+      "CommentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "spuId": {
+            "type": "string"
+          },
+          "skuId": {
+            "type": "string",
+            "nullable": true
+          },
+          "specs": {
+            "type": "string"
+          },
+          "commentContent": {
+            "type": "string"
+          },
+          "commentScore": {
+            "type": "number"
+          },
+          "serviceScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "logisticsScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string"
+          },
+          "userHeadUrl": {
+            "type": "string"
+          },
+          "commentResources": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "isAnonymity": {
+            "type": "boolean"
+          },
+          "isAutoComment": {
+            "type": "boolean"
+          },
+          "sellerReply": {
+            "type": "string"
+          },
+          "goods": {
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "spuId",
+          "skuId",
+          "specs",
+          "commentContent",
+          "commentScore",
+          "serviceScore",
+          "logisticsScore",
+          "userName",
+          "userHeadUrl",
+          "commentResources",
+          "isAnonymity",
+          "isAutoComment",
+          "sellerReply",
+          "goods",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CommentPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CommentSummaryDto": {
+        "type": "object",
+        "properties": {
+          "commentCount": {
+            "type": "number"
+          },
+          "goodCount": {
+            "type": "number"
+          },
+          "middleCount": {
+            "type": "number"
+          },
+          "badCount": {
+            "type": "number"
+          },
+          "hasImageCount": {
+            "type": "number"
+          },
+          "uidCount": {
+            "type": "number"
+          },
+          "goodRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "commentCount",
+          "goodCount",
+          "middleCount",
+          "badCount",
+          "hasImageCount",
+          "uidCount",
+          "goodRate"
+        ]
+      },
+      "StoreDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "businessHours": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number"
+          },
+          "geoLoc": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "phone",
+          "businessHours",
+          "status",
+          "geoLoc",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "nickName": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "gender": {
+            "type": "number"
+          }
+        }
+      },
+      "AddressInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "provinceName": {
+            "type": "string"
+          },
+          "cityName": {
+            "type": "string"
+          },
+          "districtName": {
+            "type": "string"
+          },
+          "detailAddress": {
+            "type": "string"
+          },
+          "provinceCode": {
+            "type": "string"
+          },
+          "cityCode": {
+            "type": "string"
+          },
+          "districtCode": {
+            "type": "string"
+          },
+          "addressTag": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "provinceName",
+          "cityName",
+          "districtName",
+          "detailAddress"
+        ]
+      },
+      "CartAdd": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "example": "MOCK-SKU-CB-2"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 1
+          }
+        },
+        "required": [
+          "skuId",
+          "quantity"
+        ]
+      },
+      "CartChange": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number"
+          },
+          "isSelected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "isSelected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isSelected"
+        ]
+      },
+      "CategoryBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "thumbnail"
+        ]
+      },
+      "SpecValue": {
+        "type": "object",
+        "properties": {
+          "valueId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "valueId",
+          "value"
+        ]
+      },
+      "Spec": {
+        "type": "object",
+        "properties": {
+          "specId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecValue"
+            }
+          }
+        },
+        "required": [
+          "specId",
+          "title",
+          "values"
+        ]
+      },
+      "Choice": {
+        "type": "object",
+        "properties": {
+          "specId": {
+            "type": "string"
+          },
+          "specValueId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "specId",
+          "specValueId"
+        ]
+      },
+      "Sku": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "number"
+          },
+          "image": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "specValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            }
+          }
+        },
+        "required": [
+          "skuId",
+          "priceCents",
+          "stock",
+          "specValues"
+        ]
+      },
+      "ProductInput": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "primaryImage": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "desc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxLinePriceCents": {
+            "type": "number"
+          },
+          "isPutOnSale": {
+            "type": "boolean"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spec"
+            }
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sku"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "categoryId",
+          "primaryImage",
+          "isPutOnSale",
+          "specs",
+          "skus"
+        ]
+      },
+      "ProductUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "primaryImage": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "desc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxLinePriceCents": {
+            "type": "number"
+          },
+          "isPutOnSale": {
+            "type": "boolean"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Spec"
+            }
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sku"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "title",
+          "categoryId",
+          "primaryImage",
+          "isPutOnSale",
+          "specs",
+          "skus",
+          "updatedAt"
+        ]
+      },
+      "StockChange": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "Place": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "Slide": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "spu",
+              "poi"
+            ]
+          },
+          "spuId": {
+            "type": "string"
+          },
+          "poi": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              }
+            ]
+          }
+        },
+        "required": [
+          "image",
+          "linkType"
+        ]
+      },
+      "Tab": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "spuIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "spuIds"
+        ]
+      },
+      "HomeInput": {
+        "type": "object",
+        "properties": {
+          "searchPlaceholder": {
+            "type": "string"
+          },
+          "swiper": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slide"
+            }
+          },
+          "tabList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            }
+          }
+        },
+        "required": [
+          "searchPlaceholder",
+          "swiper",
+          "tabList"
+        ]
+      },
+      "WechatLogin": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "wx.login 临时码"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "OrderLine": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "example": "MOCK-SKU-CB-2"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 1
+          },
+          "priceCents": {
+            "type": "number",
+            "example": 2990,
+            "description": "用于核对价格变化，单位分"
+          },
+          "cartId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skuId",
+          "quantity",
+          "priceCents"
+        ]
+      },
+      "Invoice": {
+        "type": "object",
+        "properties": {
+          "invoiceType": {
+            "type": "number",
+            "enum": [
+              5
+            ]
+          },
+          "titleType": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "contentType": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "buyerName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "buyerPhone": {
+            "type": "string",
+            "description": "个人抬头必填"
+          },
+          "buyerTaxNo": {
+            "type": "string",
+            "description": "公司抬头必填"
+          }
+        },
+        "required": [
+          "invoiceType",
+          "titleType",
+          "contentType",
+          "buyerName",
+          "email"
+        ]
+      },
+      "SubmitOrder": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "description": "一次提交使用一个标识，重试时沿用",
+            "example": "checkout-001"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLine"
+            }
+          },
+          "deliveryType": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ],
+            "description": "1 快递，2 自提"
+          },
+          "addressId": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string",
+            "example": "demo-store-0"
+          },
+          "pickupName": {
+            "type": "string"
+          },
+          "pickupPhone": {
+            "type": "string"
+          },
+          "orderRemark": {
+            "type": "object"
+          },
+          "invoiceData": {
+            "$ref": "#/components/schemas/Invoice"
+          }
+        },
+        "required": [
+          "submissionId",
+          "items",
+          "deliveryType"
+        ]
+      },
+      "ApplicationBody": {
+        "type": "object",
+        "properties": {}
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "applicationId",
+          "status"
+        ]
+      },
+      "TransferProof": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imageId"
+        ]
+      },
+      "Cancellation": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "object"
+          }
+        }
+      },
+      "EmptyAction": {
+        "type": "object",
+        "properties": {}
+      },
+      "Rating": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "example": "MOCK-SKU-CB-2"
+          },
+          "commentScore": {
+            "type": "number",
+            "example": 5
+          },
+          "serviceScore": {
+            "type": "number"
+          },
+          "logisticsScore": {
+            "type": "number"
+          },
+          "commentContent": {
+            "type": "object"
+          },
+          "isAnonymity": {
+            "type": "object"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "skuId",
+          "commentScore"
+        ]
+      },
+      "CommentBatch": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rating"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TransferReview": {
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "received"
+        ]
+      },
+      "Logistics": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "object"
+          },
+          "logisticsNo": {
+            "type": "string"
+          },
+          "companyCode": {
+            "type": "string"
+          },
+          "companyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "logisticsNo",
+          "companyCode",
+          "companyName"
+        ]
+      },
+      "Remark": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "object"
+          }
+        }
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
+      "ClaimLine": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "example": "MOCK-SKU-CB-2"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 1
+          }
+        },
+        "required": [
+          "skuId",
+          "quantity"
+        ]
+      },
+      "Claim": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "number",
+            "enum": [
+              10,
+              20
+            ],
+            "description": "10 退货退款，20 仅退款"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimLine"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "desc": {
+            "type": "object"
+          },
+          "images": {
+            "description": "本人售后凭证的 key",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applyAmountCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orderId",
+          "type",
+          "items",
+          "reason"
+        ]
+      },
+      "ReviewClaim": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "object"
+          },
+          "approve": {
+            "type": "boolean"
+          },
+          "approvedAmountCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "approve"
+        ]
+      },
+      "ReturnLine": {
+        "type": "object",
+        "properties": {
+          "skuId": {
+            "type": "string",
+            "example": "MOCK-SKU-CB-2"
+          },
+          "resalableQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "skuId",
+          "resalableQuantity"
+        ]
+      },
+      "ReceiveReturn": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "object"
+          },
+          "abnormal": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnLine"
+            }
+          }
+        },
+        "required": [
+          "abnormal"
+        ]
+      },
+      "DevLogin": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "enum": [
+              "buyer-a",
+              "buyer-b",
+              "manager"
+            ],
+            "example": "buyer-a"
+          }
+        },
+        "required": [
+          "account"
+        ]
+      },
+      "Referral": {
+        "type": "object",
+        "properties": {
+          "referrerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "referrerId"
+        ]
+      },
+      "PaymentInput": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "confirm"
+        ]
+      },
+      "RefundInput": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "object"
+          },
+          "amountCents": {
+            "type": "number"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILED"
+            ],
+            "default": "SUCCESS"
+          }
+        }
+      }
+    }
+  }
+}
