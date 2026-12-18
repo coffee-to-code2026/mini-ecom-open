@@ -102,7 +102,6 @@
         <t-cell
           bordered="{{false}}"
           title="退款原因"
-          wx:if="{{canApplyReturn}}"
           note="{{formData.reason.desc}}"
           arrow
           bindtap="handleApplyReturnGoodsStatus"
@@ -148,7 +147,7 @@
     </view>
     <view class="service-from-group__grid">
       <t-upload
-        media-type="{{['image','video']}}"
+        media-type="{{allowVideo ? ['image','video'] : ['image']}}"
         files="{{formData.images}}"
         bind:remove="handleRemove"
         bind:success="handleSuccess"

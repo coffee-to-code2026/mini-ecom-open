@@ -30,6 +30,10 @@ jobs:
         working-directory: miniprogram
         run: npm ci
 
+      - name: Generate local API configuration
+        working-directory: miniprogram
+        run: npm run sync:tenant -- default
+
       - name: Quality gate
         working-directory: miniprogram
         run: npm run check

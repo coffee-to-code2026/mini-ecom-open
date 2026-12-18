@@ -114,6 +114,13 @@ Page({
           actionMode = 'update';
         }
 
+        if (
+          order.status === 'PENDING_DELIVERY' &&
+          [10, 20, 30, 40, 70].includes(order.afterSale?.status)
+        ) {
+          actionDisabled = true;
+          actionText = '退款处理中';
+        }
         return {
           ...order,
           goodsBrief,

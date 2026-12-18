@@ -1,16 +1,17 @@
+import { api, demo, catalog } from '../platform';
 /**
  * 获取所有记录 (循环分页)
  * @param {string} modelName
  */
 async function fetchAllFromModel(modelName) {
-  const app = getApp();
+  const app = demo;
   const MAX_LIMIT = 200; // 数据模型单次最大通常较大，或者先设置一个较大值
   let allRecords = [];
   let pageNumber = 1;
   let hasMore = true;
 
   while (hasMore) {
-    const { data } = await app.cloudModels[modelName].list({
+    const { data } = await app.models[modelName].list({
       pageNumber,
       pageSize: MAX_LIMIT,
       filter: {
@@ -25,16 +26,13 @@ async function fetchAllFromModel(modelName) {
     pageNumber++;
   }
 
-  console.log(`[fetchAllFromModel] ${modelName} fetched records:`, allRecords);
   return allRecords;
 }
 
 /** 获取商品列表 */
-async function fetchFromCloud() {
+async function fetchOffline() {
   try {
-    // 1. 并行获取一级和二级分类数据 (利用 SDK 数据模型)
-    // 客户端联表查询策略：对于分类这种读多写少且数据量小（通常几百条内）的业务，
-    // 全量拉取两个表在本地内存组装是网络开销最小（仅2次请求）且最灵活的方案。
+    // 离线快照按 category1Id 关联两级分类。
     const [c1List, c2List] = await Promise.all([
       fetchAllFromModel('category1'),
       fetchAllFromModel('category2'),
@@ -55,16 +53,12 @@ async function fetchFromCloud() {
           return refId === c1._id;
         })
         .map((c2) => {
-          // 调试：检查 thumbnail 字段的实际类型和值
-          console.log('[DEBUG] c2.thumbnail type:', typeof c2.thumbnail, 'value:', c2.thumbnail);
-
           // 确保 thumbnail 是字符串（不再 fallback 到 c1.thumbnail）
           let thumbnailUrl = c2.thumbnail || '';
           if (typeof thumbnailUrl === 'object' && thumbnailUrl !== null) {
             // 如果是对象，尝试提取 url 或 fileID 等常见属性
             thumbnailUrl =
               thumbnailUrl.url || thumbnailUrl.fileID || thumbnailUrl.tempFileURL || '';
-            console.log('[DEBUG] thumbnail is object, extracted:', thumbnailUrl);
           }
 
           return {
@@ -88,7 +82,6 @@ async function fetchFromCloud() {
       };
     });
 
-    console.log(`[fetchFromCloud] category list:`, result);
     return result;
   } catch (err) {
     console.error('Fetch category models failed', err);
@@ -98,5 +91,6 @@ async function fetchFromCloud() {
 
 /** 获取商品列表 */
 export function getCategoryList() {
-  return fetchFromCloud();
+  if (api) return api.catalog().then(catalog.categories);
+  return fetchOffline();
 }

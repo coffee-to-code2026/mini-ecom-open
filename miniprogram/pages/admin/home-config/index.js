@@ -137,6 +137,7 @@ Page({
 
       this.setData({
         configId: (config && config._id) || '',
+        searchPlaceholder: config?.searchPlaceholder || '',
         swiperList,
         tabList,
       });
@@ -639,6 +640,7 @@ Page({
 
       const payload = {
         id: configId,
+        searchPlaceholder: this.data.searchPlaceholder,
         swiper: swiperPayload,
         tabList: tabList.map((t) => ({ text: t.text, spuIds: (t.spuIds || []).filter(Boolean) })),
       };

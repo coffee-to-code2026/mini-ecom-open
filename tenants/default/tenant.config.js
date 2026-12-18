@@ -4,12 +4,14 @@ module.exports = {
     description: "可配置的开源电商小程序",
     permissionDesc: "用于订单配送、地址选择和门店自提",
   },
-  cloud: {
-    envId: "",
+  api: {
+    origin: "http://127.0.0.1:3100",
+    tenant: "local",
+    mode: "development",
   },
   wechat: {
-    appId: "",
-    projectName: "retail-oss",
+    appId: "touristappid",
+    projectName: "mini-ecom-open",
     projectDescription: "开源电商小程序",
   },
   assets: {
@@ -73,16 +75,5 @@ module.exports = {
       defaultFee: 10,
       freeShippingThreshold: 99,
     },
-  },
-  payment: {
-    workflowName: "",
-    refundWorkflowName: "",
-  },
-  qrcode: {
-    page: "pages/home/home",
-    checkPath: false,
-    envVersion: "develop",
-    width: 430,
-    cloudPathPrefix: "qrcodes",
   },
 };

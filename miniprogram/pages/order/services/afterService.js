@@ -1,3 +1,5 @@
+import { demo, storage, shop } from '../../../services/platform';
+import { saleId, saleDetail, saleList } from '../../../services/order/afterSales';
 import {
   ServiceButtonTypes,
   AfterServiceStatus,
@@ -5,7 +7,7 @@ import {
 } from '../../../services/order/orderConfig';
 
 function getCurrentOpenId() {
-  const userInfo = wx.getStorageSync('userInfo') || {};
+  const userInfo = storage.getStorageSync('userInfo') || {};
   if (!userInfo._openid) {
     throw new Error('用户未登录');
   }
@@ -18,8 +20,9 @@ function getCurrentOpenId() {
  */
 export async function fetchServiceList(params = {}) {
   const { page = 1, pageSize = 10, status = -1 } = params;
+  if (!demo) return saleList({ page, pageSize, status });
   const openId = getCurrentOpenId();
-  const db = wx.cloud.database();
+  const db = demo.database();
   const query = {
     _openid: openId,
   };
@@ -55,12 +58,13 @@ export async function fetchServiceList(params = {}) {
  * @param {string} rightsNo
  */
 export async function fetchServiceDetail(rightsNo, id = '') {
+  if (!demo) return saleDetail(rightsNo, id);
   if (!rightsNo && !id) {
     throw new Error('Missing rightsNo or id');
   }
 
   const openId = getCurrentOpenId();
-  const db = wx.cloud.database();
+  const db = demo.database();
   const query = { _openid: openId };
   if (rightsNo) query.rightsNo = rightsNo;
   if (id) query._id = id;
@@ -81,22 +85,10 @@ export async function fetchServiceDetail(rightsNo, id = '') {
  * Cancel After Service
  * @param {string} rightsNo
  */
-export function cancelService(rightsNo) {
-  if (!rightsNo) return Promise.reject(new Error('Missing rightsNo'));
-  return wx.cloud
-    .callFunction({
-      name: 'manageAfterService',
-      data: {
-        action: 'cancel',
-        payload: { rightsNo },
-      },
-    })
-    .then((res) => {
-      if (res.result && res.result.success) {
-        return res.result.data || {};
-      }
-      throw new Error((res.result && res.result.message) || 'Cancel failed');
-    });
+export async function cancelService(rightsNo) {
+  if (demo) return demo.run('manageAfterService', { action: 'cancel', payload: { rightsNo } });
+  const key = await saleId(rightsNo);
+  return (await shop()).revokeAfterSale(key);
 }
 
 /**
@@ -104,8 +96,6 @@ export function cancelService(rightsNo) {
  * @param {object} service - The service object (status, type, logisticsNo)
  */
 export function getAfterServiceButtons(service) {
-  console.log('getAfterServiceButtons:', service);
-
   const buttons = [];
   const { logisticsNo } = service;
   const status = Number(service.status);

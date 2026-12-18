@@ -1,16 +1,7 @@
-const CLOUD_FUNCTION = 'adminManageAfterService';
-
-function log(action, data) {
-  console.log(`[afterServiceMgr] ${action}`, data);
-}
-
-function logResult(action, res) {
-  console.log(`[afterServiceMgr] ${action}:result`, res && res.result ? res.result : res);
-}
-
-function logError(action, err) {
-  console.error(`[afterServiceMgr] ${action}:error`, err);
-}
+import { config } from '../../../config/index';
+import { demo, shop } from '../../../services/platform';
+import { cents } from '../../../services/order/view';
+import { saleId, saleDetail, saleList } from '../../../services/order/afterSales';
 
 export async function fetchAdminAfterServices({
   page = 1,
@@ -18,93 +9,46 @@ export async function fetchAdminAfterServices({
   status = 'ALL',
   keyword = '',
 }) {
-  log('fetchAdminAfterServices', { page, pageSize, status, keyword });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'list',
-        payload: { page, pageSize, status, keyword },
-      },
-    });
-    logResult('fetchAdminAfterServices', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch list failed');
-  } catch (err) {
-    logError('fetchAdminAfterServices', err);
-    throw err;
-  }
+  const query = { page, pageSize, status, keyword };
+  if (demo) return demo.admin('AfterService', 'list', query);
+  return saleList(query, true);
 }
 
 export async function fetchAdminAfterServiceDetail({ rightsNo, id }) {
-  log('fetchAdminAfterServiceDetail', { rightsNo, id });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'detail',
-        payload: { rightsNo, id },
-      },
-    });
-    logResult('fetchAdminAfterServiceDetail', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch detail failed');
-  } catch (err) {
-    logError('fetchAdminAfterServiceDetail', err);
-    throw err;
+  if (demo) return demo.admin('AfterService', 'detail', { rightsNo, id });
+  return saleDetail(rightsNo, id, true);
+}
+
+async function review(action, payload) {
+  if (demo) return demo.admin('AfterService', action, payload);
+  const { rightsNo, remark, amount, approvedAmount, items } = payload;
+  const client = await shop();
+  const id = payload.id || (await saleId(rightsNo, true));
+  switch (action) {
+    case 'approve':
+    case 'reject':
+      return client.reviewAfterSale(id, {
+        approve: action === 'approve',
+        remark,
+        approvedAmountCents: approvedAmount === undefined ? undefined : cents(approvedAmount),
+      });
+    case 'confirmReceive':
+    case 'markAbnormal':
+      return client.receiveReturn(id, { abnormal: action === 'markAbnormal', items, remark });
+    case 'refund':
+      if (!config.development) throw new Error('微信退款尚未接入');
+      return client.refundAfterSale(id, {
+        amountCents: amount === undefined ? undefined : cents(amount),
+        remark,
+      });
+    case 'close':
+      return client.closeAfterSale(id, remark);
   }
 }
 
-export async function approveAfterService(payload) {
-  log('approveAfterService', payload);
-  return callAction('approve', payload, 'Approve failed');
-}
-
-export async function rejectAfterService(payload) {
-  log('rejectAfterService', payload);
-  return callAction('reject', payload, 'Reject failed');
-}
-
-export async function confirmAfterServiceReceive(payload) {
-  log('confirmAfterServiceReceive', payload);
-  return callAction('confirmReceive', payload, 'Confirm receive failed');
-}
-
-export async function markAfterServiceAbnormal(payload) {
-  log('markAfterServiceAbnormal', payload);
-  return callAction('markAbnormal', payload, 'Mark abnormal failed');
-}
-
-export async function refundAfterService(payload) {
-  log('refundAfterService', payload);
-  return callAction('refund', payload, 'Refund failed');
-}
-
-export async function closeAfterService(payload) {
-  log('closeAfterService', payload);
-  return callAction('close', payload, 'Close failed');
-}
-
-async function callAction(action, payload, defaultMsg) {
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action,
-        payload,
-      },
-    });
-    logResult(action, res);
-    if (res.result && res.result.success) {
-      return true;
-    }
-    throw new Error((res.result && res.result.message) || defaultMsg);
-  } catch (err) {
-    logError(action, err);
-    throw err;
-  }
-}
+export const approveAfterService = (payload) => review('approve', payload);
+export const rejectAfterService = (payload) => review('reject', payload);
+export const confirmAfterServiceReceive = (payload) => review('confirmReceive', payload);
+export const markAfterServiceAbnormal = (payload) => review('markAbnormal', payload);
+export const refundAfterService = (payload) => review('refund', payload);
+export const closeAfterService = (payload) => review('close', payload);

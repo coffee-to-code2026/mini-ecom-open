@@ -37,7 +37,7 @@
       <view class="goods-title">
         <view class="goods-name">{{details.title}}</view>
         <view class="goods-tag">
-          <t-button open-type="share" t-class="shareBtn" variant="text">
+          <t-button open-type="share" t-class="shareBtn" variant="text" wx:if="{{!offline}}">
             <view class="btn-icon">
               <t-icon name="share" size="40rpx" color="#202421" />
               <view class="share-text">分享</view>

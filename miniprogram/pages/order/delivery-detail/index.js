@@ -1,4 +1,6 @@
 import { fetchLogisticsTrack, getDeliverCompanyList } from '../../../services/order/logistics';
+import { config } from '../../../config/index';
+import Toast from 'tdesign-miniprogram/toast/index';
 
 Page({
   data: {
@@ -9,6 +11,7 @@ Page({
       phoneNumber: '',
     },
     active: 0,
+    offline: config.useMock,
   },
 
   onLoad(query) {
@@ -51,7 +54,7 @@ Page({
             })
             .catch((err) => {
               wx.hideLoading();
-              console.error('调用物流云函数失败', err);
+              console.error('查询物流失败', err);
               this.setData({
                 'logisticsData.nodes': [
                   {
@@ -73,6 +76,14 @@ Page({
   },
 
   onCall() {
+    if (config.useMock) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '离线体验暂不支持拨打物流电话',
+      });
+      return;
+    }
     const { phoneNumber } = this.data.logisticsData;
     wx.makePhoneCall({
       phoneNumber,

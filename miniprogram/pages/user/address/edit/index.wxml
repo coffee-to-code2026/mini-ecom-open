@@ -2,7 +2,7 @@
   <view class="divider-line" />
 
   <!-- 微信地址导入按钮 -->
-  <view class="wx-address-import" bindtap="handleWxAddress">
+  <view class="wx-address-import" bindtap="handleWxAddress" wx:if="{{!offline}}">
     <text>获取微信收货地址</text>
     <t-icon name="chevron-right" size="32rpx" color="#9aa19a" />
   </view>
@@ -63,6 +63,7 @@
             prefix="wr"
             name="location"
             catch:tap="openLocationPicker"
+            wx:if="{{!offline}}"
           />
         </t-cell>
         <t-cell
@@ -131,10 +132,9 @@
     visible="{{areaPickerVisible}}"
     theme="tab"
     options="{{areaData}}"
-    value="{{[editingAddress.provinceCode, editingAddress.cityCode, editingAddress.districtCode]}}"
+    value="{{editingAddress.districtCode}}"
     title="选择地区"
     bind:change="handleFormInput"
-    bind:pick="handleCascaderSelect"
   ></t-cascader>
 </view>
 <t-dialog

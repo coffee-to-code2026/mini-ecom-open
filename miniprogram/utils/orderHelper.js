@@ -29,12 +29,6 @@ export const getOrderStatusDesc = (status, deliveryType) => {
  * 获取订单操作按钮列表
  * @param {string} status
  * @param {boolean} hasAfterService 是否有售后记录
- * @param {boolean} hasAfterServiceInProgress 是否有进行中的售后
- */
-/**
- * 获取订单操作按钮列表
- * @param {string} status
- * @param {boolean} hasAfterService 是否有售后记录
  * @param {boolean} isCommented 是否已评价
  * @param {boolean} hasAfterServiceInProgress 是否有进行中的售后
  */
@@ -61,7 +55,6 @@ export const getOrderButtons = (
         disabled: false,
         openType: '',
         dataShare: null,
-        serviceType: ServiceType.RETURN_GOODS,
         canApplyReturn: true,
       };
 
@@ -100,6 +93,7 @@ export const getOrderButtons = (
       ];
     case OrderStatus.PENDING_RECEIPT: // 待收货
       return [
+        afterServiceBtn,
         {
           name: '查看物流',
           type: OrderButtonTypes.VIEW_LOGISTICS,
@@ -131,7 +125,7 @@ export const getOrderButtons = (
         },
       ];
       // 如果未评价，显示评价按钮
-      if (!isCommented) {
+      if (!isCommented && !hasAfterServiceInProgress) {
         list.push({
           name: '评价',
           type: OrderButtonTypes.COMMENT,

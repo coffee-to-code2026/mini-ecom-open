@@ -1,9 +1,17 @@
 {
   "description": "开源电商小程序",
-  "cloudfunctionRoot": "cloudfunctions/",
   "miniprogramRoot": "miniprogram/",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "scripts"
+      },
+      {
+        "type": "file",
+        "value": "utils/wxCloudClientSDK.umd.js"
+      }
+    ],
     "include": []
   },
   "setting": {
@@ -62,6 +70,5 @@
   "editorSetting": {
     "tabIndent": "insertSpaces",
     "tabSize": 2
-  },
-  "cloudfunctionTemplateRoot": "cloudfunctionTemplate/"
+  }
 }

@@ -238,6 +238,7 @@ Page({
   },
 
   async confirmAddStock() {
+    if (this.submittingStock) return;
     const { currentSpuIndex, currentSkuIndex, stockInput, list } = this.data;
     if (currentSpuIndex < 0 || currentSkuIndex < 0) {
       this.closeStockPopup();
@@ -257,22 +258,28 @@ Page({
       return;
     }
 
+    this.submittingStock = true;
     try {
-      await addSkuStock({ skuId: sku.skuId, amount });
+      const saved = await addSkuStock({ skuId: sku.skuId, amount });
       const nextList = list.slice();
       const nextSpu = { ...spu };
       const nextSkuList = (nextSpu.skuList || []).slice();
       const nextSku = { ...nextSkuList[currentSkuIndex] };
-      nextSku.stock = Number(nextSku.stock || 0) + amount;
+      nextSku.stock = saved.stock ?? Number(nextSku.stock || 0) + amount;
       nextSkuList[currentSkuIndex] = nextSku;
       nextSpu.skuList = nextSkuList;
-      nextSpu.spuStockQuantity = Number(nextSpu.spuStockQuantity || 0) + amount;
+      nextSpu.spuStockQuantity =
+        saved.spuStockQuantity ?? Number(nextSpu.spuStockQuantity || 0) + amount;
       nextList[currentSpuIndex] = nextSpu;
       this.setData({ list: nextList });
       Toast({ context: this, selector: '#t-toast', message: '库存已更新' });
       this.closeStockPopup();
     } catch (err) {
-      Toast({ context: this, selector: '#t-toast', message: err.message || '更新失败' });
+      const message =
+        err.status === 401 && !err.loginError ? '登录已更新，请重新确认补货' : err.message;
+      Toast({ context: this, selector: '#t-toast', message: message || '更新失败' });
+    } finally {
+      this.submittingStock = false;
     }
   },
 });

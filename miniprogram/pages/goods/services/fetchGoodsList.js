@@ -1,4 +1,5 @@
-import { getDefaultSku } from '../../../../services/good/skuHelper';
+import { api, demo, catalog } from '../../../services/platform';
+import { getDefaultSku } from '../../../services/good/skuHelper';
 
 /** 排序字段 */
 const SORT_FIELD = {
@@ -25,9 +26,16 @@ export async function fetchGoodsList(params = {}) {
     pageSize = 30,
   } = params;
 
-  console.log('fetchGoodsList params:', params);
+  if (api) {
+    const query = { page: pageNum, pageSize, categoryId, keyword };
+    if (minPrice > 0) query.minPriceCents = Math.round(minPrice);
+    if (maxPrice > 0) query.maxPriceCents = Math.round(maxPrice);
+    if (sortField === SORT_FIELD.PRICE)
+      query.sort = sortDirection === SORT_DIRECTION.ASC ? 'priceAsc' : 'priceDesc';
+    return catalog.goods(await api.products(query));
+  }
 
-  const app = getApp();
+  const app = demo;
 
   // 1. 构建查询条件
   const whereConditions = [
@@ -62,19 +70,8 @@ export async function fetchGoodsList(params = {}) {
     orderBy = [{ minSalePrice: sortDirection }];
   }
 
-  console.log(
-    'sortField:',
-    sortField,
-    'sortDirection:',
-    sortDirection,
-    'orderBy:',
-    orderBy,
-    'whereConditions:',
-    whereConditions
-  );
-
   // 3. 查询 goods_spu 列表
-  const res = await app.cloudModels.goods_spu.list({
+  const res = await app.models.goods_spu.list({
     filter: { where: { $and: whereConditions } },
     pageSize,
     pageNumber: pageNum,
@@ -84,8 +81,6 @@ export async function fetchGoodsList(params = {}) {
 
   const spuList = res?.data?.records || [];
   const totalCount = res?.data?.total || 0;
-
-  console.log('Fetched goods_spu list:', spuList.length, 'total:', totalCount);
 
   // 4. 为每个 SPU 查询默认 SKU 并转换格式
   const goodsList = await Promise.all(

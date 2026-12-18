@@ -40,7 +40,7 @@
         class="text-btn"
         hover-class="text-btn--active"
         bindtap="onCall"
-        wx:if="{{logisticsData.phoneNumber}}"
+        wx:if="{{!offline && logisticsData.phoneNumber}}"
       >
         拨打
       </view>

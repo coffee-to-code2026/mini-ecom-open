@@ -1,80 +1,23 @@
+import { demo, shop } from '../../../services/platform';
+import { cents } from '../../../services/order/view';
 import { runtimeConfig } from '../../../config/index';
 import { uploadImages } from '../../../utils/uploadHelper';
+import { fetchOrderDetail } from './orderDetail';
 
-/**
- * 获取售后单预览数据
- * 这里为了简单，先直接复用 order service 的逻辑获取订单详情，然后在前端或这里处理成 preview 数据。
- * 或者，如果逻辑复杂，建议创建一个 cloud function `getRightsPreview`。
- * 目前方案：直接复用 app.cloudModels.order.get 获取订单详情，纯前端/Service层计算。
- */
-export async function fetchRightsPreview(params) {
-  const { orderId } = params;
-  const userInfo = wx.getStorageSync('userInfo') || {};
-  const openId = userInfo._openid;
-
-  try {
-    if (!orderId) throw new Error('Missing orderId');
-    if (!openId) throw new Error('用户未登录');
-
-    const db = wx.cloud.database();
-    const res = await db
-      .collection('order')
-      .where({
-        _id: orderId,
-        _openid: openId,
-      })
-      .limit(1)
-      .get();
-
-    const order = res && res.data && res.data.length ? res.data[0] : null;
-    if (!order) throw new Error('Order not found');
-
-    const goodsList = (order.goodsList || []).map((goods) => {
-      let specs = goods.specs;
-      if (Array.isArray(specs)) {
-        specs = specs.join(' / ');
-      }
-      if (!specs && Array.isArray(goods.specInfo)) {
-        specs = goods.specInfo
-          .map((s) => s.specValue || '')
-          .filter(Boolean)
-          .join(' / ');
-      }
-
-      return {
-        skuId: goods.skuId,
-        spuId: goods.spuId,
-        thumb: goods.thumb,
-        title: goods.title,
-        specs: specs || '',
-        specInfo: goods.specInfo || [],
-        price: goods.price,
-        quantity: goods.quantity,
-      };
-    });
-
-    const refundableAmount = goodsList.reduce((sum, item) => {
-      const quantity = Number(item.quantity) || 0;
-      const price = Number(item.price) || 0;
-      return sum + price * quantity;
-    }, 0);
-
-    return {
-      data: {
-        orderId: order._id,
-        orderNo: order.orderNo,
-        goodsList,
-        refundableAmount,
-        shippingFeeIncluded: 0, // TODO 实际运费逻辑如何处理
-      },
-    };
-  } catch (error) {
-    console.error('fetchRightsPreview failed', error);
-    throw error;
-  }
+export async function fetchRightsPreview({ orderId }) {
+  const order = await fetchOrderDetail(orderId);
+  const beforeShipping = !demo && order.status === 'PENDING_DELIVERY';
+  return {
+    data: {
+      orderId,
+      orderNo: order.orderNo,
+      goodsList: order.goodsList,
+      beforeShipping,
+      paid: Number(order.orderSummary.totalPayAmount),
+    },
+  };
 }
 
-/** 获取可选的售后原因列表 */
 export function fetchApplyReasonList(_params) {
   return Promise.resolve({
     data: {
@@ -83,22 +26,21 @@ export function fetchApplyReasonList(_params) {
   });
 }
 
-/** 发起售后申请 */
-export function dispatchApplyService(params) {
-  return wx.cloud
-    .callFunction({
-      name: 'manageAfterService',
-      data: {
-        action: 'apply',
-        payload: params,
-      },
-    })
-    .then((res) => {
-      if (res.result && res.result.success) {
-        return res.result;
-      }
-      throw new Error((res.result && res.result.message) || 'Apply failed');
-    });
+export async function dispatchApplyService(params) {
+  if (demo) return demo.run('manageAfterService', { action: 'apply', payload: params });
+  const { orderId, goodsList, type, reason, amount, images, desc } = params;
+  const items = goodsList.map(({ skuId, refundQuantity }) => ({
+    skuId,
+    quantity: Number(refundQuantity),
+  }));
+  return (await shop()).applyAfterSale({
+    orderId,
+    items,
+    type,
+    reason,
+    applyAmountCents: cents(amount),
+    images,
+    desc,
+  });
 }
-
 export { uploadImages };

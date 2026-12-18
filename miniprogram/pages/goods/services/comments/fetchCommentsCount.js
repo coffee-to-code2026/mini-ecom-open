@@ -1,12 +1,12 @@
-/** 获取商品评论数 */
+import { api, demo, catalog } from '../../../../services/platform';
 /** 获取商品评论数 */
 export async function fetchCommentsCount(spuId = 0) {
-  console.log('Fetching comments count for spuId:', spuId);
+  if (api) return catalog.summary(await api.commentSummary(spuId));
 
-  const app = getApp();
+  const app = demo;
   try {
     // 查询所有评论
-    const res = await app.cloudModels.comments.list({
+    const res = await app.models.comments.list({
       filter: { where: { spuId: { $eq: `${spuId}` } } },
       getCount: true,
       // 可根据需要分页或全部拉取
@@ -45,7 +45,6 @@ export async function fetchCommentsCount(spuId = 0) {
       goodRate: Number(goodRate.toFixed(1)),
       uidCount: `${uidSet.size}`,
     };
-    console.log('[fetchCommentsCount] result:', retobj);
     return retobj;
   } catch (error) {
     console.error('[fetchCommentsCount] failed:', error);

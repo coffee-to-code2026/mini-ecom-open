@@ -1,11 +1,13 @@
+import { storage } from '../../../../services/platform';
+import { config } from '../../../../config/index';
 /* eslint-disable no-param-reassign */
 import {
   fetchUserAddressList,
   deleteAddress,
   setDefaultAddress,
-} from '../../services/address/address';
+} from '../../../../services/address/address';
 import Toast from 'tdesign-miniprogram/toast/index';
-import { addressPicker, addressEditor } from '../../services/address/channel';
+import { addressPicker, addressEditor } from '../../../../services/address/channel';
 
 Page({
   data: {
@@ -14,6 +16,7 @@ Page({
     showDeleteConfirm: false,
     isOrderSure: false,
     loading: false,
+    offline: config.tourist,
   },
 
   /** 选择模式 */
@@ -45,8 +48,7 @@ Page({
     try {
       this.setData({ loading: true });
 
-      const openId = wx.getStorageSync('userInfo')?._openid;
-      const addressList = await fetchUserAddressList(openId);
+      const addressList = await fetchUserAddressList();
 
       // 标记选中的地址
       const { id } = this.data;
@@ -77,6 +79,14 @@ Page({
 
   // 微信地址选择
   handleWXAddress() {
+    if (config.tourist) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '游客模式暂不支持导入微信地址',
+      });
+      return;
+    }
     wx.chooseAddress({
       success: (res) => {
         if (res.errMsg.indexOf('ok') === -1) {
@@ -104,7 +114,7 @@ Page({
         // 注册 promise 监听，等待编辑页保存完成后刷新列表
         this.waitForNewAddress();
 
-        wx.setStorageSync('wxAddressData', addressData);
+        storage.setStorageSync('wxAddressData', addressData);
         wx.navigateTo({
           url: '/pages/user/address/edit/index?fromWX=1',
         });
@@ -125,7 +135,6 @@ Page({
   // 确认删除
   handleDeleteConfirm({ detail }) {
     const { id } = detail || {};
-    console.log('确认删除地址ID:', id);
     if (id) {
       this.setData({
         deleteID: id,
@@ -235,7 +244,7 @@ Page({
       if (this.selectMode) {
         // 选择模式：选中地址并返回
         this.hasSelect = true;
-        wx.setStorageSync('selectedAddress', item);
+        storage.setStorageSync('selectedAddress', item);
         addressPicker.resolve(item);
         wx.navigateBack({ delta: 1 });
       } else {

@@ -1,15 +1,7 @@
-/**
- * 文件上传服务
- */
+import { demo, shop } from '../platform';
 
-/**
- * 上传文件到云存储
- * @param {string} cloudPath - 云存储路径
- * @param {string} filePath - 本地文件路径
- */
-export function uploadFile(cloudPath, filePath) {
-  return wx.cloud.uploadFile({
-    cloudPath,
-    filePath,
-  });
+export async function uploadFile(purpose, filePath) {
+  if (demo) return { fileID: await demo.save(filePath) };
+  const { key, url } = await (await shop()).upload(purpose, filePath);
+  return { fileID: purpose === 'evidence' ? key : url };
 }

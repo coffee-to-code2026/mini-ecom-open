@@ -8,7 +8,7 @@
 - [x] 2. Migrate User Subpackage Files
   - Move address, person-info, and name-edit page directories to `pages/user/`.
   - Move `areaData.js` to `pages/user/utils/`.
-  - Move user and address services to `pages/user/services/`.
+  - Keep shared address and user center services in the main package under `services/`.
   - Update all `import` paths and `wx.navigateTo` routes associated with these files.
   - _Requirement: 1_
 

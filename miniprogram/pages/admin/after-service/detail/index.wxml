@@ -18,7 +18,7 @@
           class="right-input"
           label="审核金额"
           placeholder="请输入审核金额"
-          type="number"
+          type="digit"
           value="{{approvedAmount}}"
           bind:change="onApprovedAmountChange"
         />
@@ -47,6 +47,7 @@
       <view class="goods-main">
         <view class="goods-title">{{goods.title}}</view>
         <view class="goods-specs">规格: {{goods.specs || '-'}}</view>
+        <t-input wx:if="{{actionState.canConfirmReceive && !offline}}" label="可售数量" type="number" data-index="{{index}}" value="{{goods.resalableQuantity}}" bind:change="onResalableChange" />
       </view>
       <view class="goods-aside">
         <text class="goods-price">¥{{goods.price}}</text>
@@ -140,7 +141,7 @@
   </view>
 
   <view class="card" wx:if="{{actionState.canRefund}}">
-    <view class="card-title">退款处理</view>
+    <view class="card-title">模拟退款</view>
     <t-input
       class="right-input"
       label="退款金额"
@@ -150,6 +151,7 @@
     />
     <t-input
       class="right-input"
+      wx:if="{{offline}}"
       label="退款流水号"
       placeholder="可选"
       value="{{refundTraceNo}}"

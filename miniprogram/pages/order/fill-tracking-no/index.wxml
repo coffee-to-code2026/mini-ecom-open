@@ -15,7 +15,13 @@
           data-key="logisticsNo"
         />
 
-        <t-icon slot="right-icon" name="scan" t-class="icon-scan" bindtap="onScanTap" />
+        <t-icon
+          slot="right-icon"
+          name="scan"
+          t-class="icon-scan"
+          bindtap="onScanTap"
+          wx:if="{{!offline}}"
+        />
       </t-cell>
       <t-cell
         t-class-title="t-cell-title-width"

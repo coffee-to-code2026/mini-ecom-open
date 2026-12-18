@@ -3,7 +3,12 @@
     <!-- 1. 头像选择：使用 button open-type="chooseAvatar" -->
     <!-- 利用样式覆盖，使 button 透明且铺满整个 cell -->
     <view style="position: relative">
-      <t-cell title="头像" center="{{true}}" arrow t-class-left="order-group__left">
+      <t-cell
+        title="头像"
+        center="{{true}}"
+        arrow="{{!offline}}"
+        t-class-left="order-group__left"
+      >
         <t-image
           wx:if="{{personInfo.avatarUrl}}"
           slot="note"
@@ -17,6 +22,7 @@
         class="avatar-wrapper-btn"
         open-type="chooseAvatar"
         bind:chooseavatar="handleChooseAvatar"
+        wx:if="{{!offline}}"
       ></button>
     </view>
 
@@ -57,20 +63,13 @@
         >
       </block>
       <block wx:else>
-        <button
-          class="phone-wrapper-btn"
-          slot="note"
-          open-type="getPhoneNumber"
-          bindgetphonenumber="handleGetPhoneNumber"
-        >
-          去绑定手机号
-        </button>
+        <view slot="note">手机号授权暂未接入</view>
       </block>
     </t-cell>
   </t-cell-group>
 </view>
 <view class="person-info__wrapper">
-  <view class="person-info__btn" bind:tap="handleLogout"> 切换账号登录 </view>
+  <view class="person-info__btn" bind:tap="handleLogout"> {{development ? '前往“我的”切换开发账号' : '退出登录'}} </view>
 </view>
 <t-select-picker
   show="{{typeVisible}}"

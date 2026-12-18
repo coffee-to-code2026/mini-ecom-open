@@ -2,50 +2,30 @@
 
 这个目录是给二次开发者复制的**最小可用模板**。开源主仓只保留 `tenants/default`（公共默认值）与 `tenants/example`（脚手架），其他 `tenants/*` 都会被 `.gitignore` 忽略，不会进入版本控制。
 
-## 五分钟新建一个租户
+## 本机开发与商户配置
 
-```bash
-# 1. 复制脚手架
-cp -R tenants/example tenants/<your-brand>
+本机联调可直接使用 default。在 [backend](../../backend/README.md) 启动 API 后，在 miniprogram 运行 `npm run sync:tenant -- default`。游客开发账号通过“我的 → 切换开发账号”切换。
 
-# 2. 编辑租户配置（仅写差异项，未填字段自动继承 tenants/default）
-$EDITOR tenants/<your-brand>/tenant.config.js
+商户在私有目录中创建 tenant.config.js，参考[当前示例](./tenant.config.js)填写差异。以 myshop 为例，在 miniprogram 运行以下命令。
 
-# 3. 生成本地运行时文件（前端 + 云函数 private 配置）
-cd miniprogram
-npm run sync:tenant -- <your-brand>
-
-# 4. 校验配置合法
-npm run tenant:validate -- <your-brand>
-
-# 5. 在微信开发者工具中打开 miniprogram/，正常预览/上传
+```sh
+npm run tenant:validate -- myshop
+npm run sync:tenant -- myshop
 ```
 
-## 必须改的字段
-
-最小可运行需要在 `tenant.config.js` 里覆盖以下几项：
+在微信开发者工具导入仓库根目录，构建 npm 并重新编译。同步先校验合并后的配置，再生成项目与小程序运行文件。
 
 | 字段 | 说明 |
 | --- | --- |
-| `tenantId` | 租户标识（小写英文，唯一） |
-| `brand.name` / `brand.shortName` | 品牌名 / 短名 |
-| `cloudbase.envId` | 你的 CloudBase 环境 ID |
-| `wechat.appId` | 小程序 AppID |
-| `payment.workflowName` | 支付下单工作流名（CloudBase 控制台） |
-| `payment.refundWorkflowName` | 退款工作流名 |
-| `logistics.companies` | 物流商列表（如不需要可留空数组） |
-| `afterService.returnAddress` | 售后退货地址 |
+| `api.origin` | API 根站点，包含协议、主机和可选端口，路径由客户端拼接 |
+| `api.tenant` | 与后端 TENANT_ID 一致的租户标识 |
+| `api.mode` | development 使用开发账号，wechat 使用 HTTPS 和微信登录 |
+| `wechat.appId` | 商户填自己的 AppID，示例全零占位仅供模板验证 |
+| `app.name` | 品牌名 |
+| `logistics.companies` | 可选物流商及编码 |
+| `afterService.returnAddress` | 展示给买家的退货地址 |
 
-其余字段都有合理默认，一般无需修改。
-
-## 哪些值不要写在这里？
-
-下列内容**不属于租户配置**，应放在 CloudBase 数据库 / 控制台中维护，避免敏感数据进入代码仓：
-
-- 首页 banner / 商品分组 / 推荐位 → `home_config` 集合
-- 自提门店 / 客服联系方式 → `store` 集合
-- 商品 / 库存 / 价格 → `goods` / `sku` 集合
-- 订单 / 售后 → 各业务集合
+目录名 local 配合 touristappid 和 development 时生成离线快照。目录名 default 即使连接的租户叫 local 也通过 HTTP 访问 API。首页、门店、商品与交易使用后端数据库，微信密钥与签名密钥通过服务端环境变量提供。
 
 ## 安全提示
 

@@ -1,118 +1,38 @@
-const CLOUD_FUNCTION = 'adminManageOrder';
+import { demo, shop } from '../../../services/platform';
+import { orderView, listView } from '../../../services/order/view';
 
-function log(action, data) {
-  console.log(`[orderMgr] ${action}`, data);
-}
-
-function logResult(action, res) {
-  console.log(`[orderMgr] ${action}:result`, res && res.result ? res.result : res);
-}
-
-function logError(action, err) {
-  console.error(`[orderMgr] ${action}:error`, err);
+function fulfillment(row) {
+  const order = orderView(row);
+  order.goodsList = order.goodsList
+    .filter((line) => line.fulfillQuantity > 0)
+    .map((line) => ({ ...line, quantity: line.fulfillQuantity }));
+  return order;
 }
 
 export async function fetchAdminOrders({ page = 1, pageSize = 20, status = 'ALL', keyword = '' }) {
-  log('fetchAdminOrders', { page, pageSize, status, keyword });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'list',
-        payload: { page, pageSize, status, keyword },
-      },
-    });
-    logResult('fetchAdminOrders', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch list failed');
-  } catch (err) {
-    logError('fetchAdminOrders', err);
-    throw err;
-  }
+  const query = { page, pageSize, status, keyword };
+  if (demo) return demo.admin('Order', 'list', query);
+  return listView(await (await shop()).adminOrders(query), fulfillment);
 }
 
 export async function fetchAdminOrderDetail(orderId) {
-  log('fetchAdminOrderDetail', { orderId });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'detail',
-        payload: { orderId },
-      },
-    });
-    logResult('fetchAdminOrderDetail', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch detail failed');
-  } catch (err) {
-    logError('fetchAdminOrderDetail', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Order', 'detail', { orderId });
+  return fulfillment(await (await shop()).adminOrder(orderId));
 }
 
 export async function shipOrder(payload) {
-  log('shipOrder', payload);
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'ship',
-        payload,
-      },
-    });
-    logResult('shipOrder', res);
-    if (res.result && res.result.success) {
-      return true;
-    }
-    throw new Error((res.result && res.result.message) || 'Ship failed');
-  } catch (err) {
-    logError('shipOrder', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Order', 'ship', payload);
+  const { orderId, ...body } = payload;
+  return (await shop()).shipOrder(orderId, body);
 }
 
 export async function updateOrderLogistics(payload) {
-  log('updateOrderLogistics', payload);
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'updateLogistics',
-        payload,
-      },
-    });
-    logResult('updateOrderLogistics', res);
-    if (res.result && res.result.success) {
-      return true;
-    }
-    throw new Error((res.result && res.result.message) || 'Update logistics failed');
-  } catch (err) {
-    logError('updateOrderLogistics', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Order', 'updateLogistics', payload);
+  const { orderId, ...body } = payload;
+  return (await shop()).updateLogistics(orderId, body);
 }
 
 export async function confirmPickup(payload) {
-  log('confirmPickup', payload);
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'confirmPickup',
-        payload,
-      },
-    });
-    logResult('confirmPickup', res);
-    if (res.result && res.result.success) {
-      return true;
-    }
-    throw new Error((res.result && res.result.message) || 'Confirm pickup failed');
-  } catch (err) {
-    logError('confirmPickup', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Order', 'confirmPickup', payload);
+  return (await shop()).confirmPickup(payload.orderId, payload.remark);
 }

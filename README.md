@@ -1,6 +1,6 @@
 # 极简电商小程序
 
-一个基于微信小程序 + CloudBase 的轻量电商内核：完整零售链路、可直接导入的演示数据、多租户 overlay、边界检查与开源治理配置。按本 README 初始化后，可以直接跑通首页、分类、详情、评论、下单、售后、门店自提、管理端发货等路径。
+微信原生小程序通过 HTTP 访问 NestJS 后端，Prisma 连接 PostgreSQL 17。默认构建面向本地二次开发，使用游客 AppID、开发账号、模拟支付与退款。商品、库存、用户和订单保存在本机数据库。
 
 - 想最快跑起来 → 跳到 [快速开始](#rocket-快速开始5-步跑通-demo)
 - 想了解功能边界 → 跳到 [完整功能](#sparkles-完整功能)
@@ -9,82 +9,29 @@
 
 ## :books: 文档导航
 
-- [CloudBase 接入与初始化](./docs/CLOUDBASE_SETUP.md)
+- [本地后端初始化、升级与重启](./backend/README.md)
 - [架构说明](./docs/ARCHITECTURE.md) · [设计系统](./docs/DESIGN_SYSTEM.md) · [二次开发约束](./docs/SECONDARY_DEVELOPMENT.md)
 - [文档索引](./docs/README.md) · [FAQ](./docs/FAQ.md) · [TROUBLESHOOTING](./docs/TROUBLESHOOTING.md)
 - [贡献指南](./CONTRIBUTING.md) · [安全策略](./SECURITY.md) · [行为准则](./CODE_OF_CONDUCT.md) · [更新日志](./CHANGELOG.md)
 
 ## :rocket: 快速开始（5 步跑通 Demo）
 
-下面这 5 步是新用户从克隆仓库到看到带数据的首页 + 进入管理端的最短路径。
+1. 准备 Node.js 24、npm、PostgreSQL 17 和微信开发者工具。新装按[首次准备](./backend/README.md#首次准备)创建项目专用数据库并导入 [8 份演示数据](./data/demo/)。已初始化时直接按[重启与停止](./backend/README.md#重启与停止)启动数据库，在 `backend/` 执行 `npm run local`。
+2. 打开 [Swagger](http://127.0.0.1:3100/docs) 和[商品列表](http://127.0.0.1:3100/api/v1/goods)，确认服务可访问。保留 API 进程，在另一个终端从项目根目录执行以下命令。
 
-### 1. 安装依赖与开发者工具
+   ```sh
+   cd miniprogram
+   npm ci
+   npm run sync:tenant -- default
+   ```
 
-```bash
-npm install
-cd miniprogram && npm install
-```
+3. 在微信开发者工具导入**仓库根目录**，选择“工具 → 构建 npm”，然后编译。默认访问本机 http://127.0.0.1:3100，使用游客模式和开发身份。真机需要能访问的 API 站点，回环地址只用于本机调试。
+4. 以默认买家 `buyer-a` 搜索“冷萃”，选双瓶装，加入购物车。到“我的”新增收货地址，或在结算页选自提门店并填提货人。确认模拟支付后可在订单中查看状态。退出支付可从待支付订单继续。
+5. 在“我的 → 切换开发账号”选择店长 `manager`，进入“商家工作台 (管理员)”发货、确认提货或审核售后。切回原买家收货、评价。另一个买家 `buyer-b` 拥有独立的购物车、地址及订单。手动操作写入开发库，自动化联调用[隔离测试入口](./backend/README.md#配置与验证)。
 
-然后用「微信开发者工具」打开本仓库根目录，菜单 `工具 -> 构建 npm`。
+### 离线体验
 
-### 2. 配置 CloudBase 与租户
-
-- 开通微信云开发，记下 `envId`
-- 复制 [tenants/example/](./tenants/example/) 为你自己的 tenant 目录，填上 `envId / appId` 等差异项
-- 执行 `npm run sync:tenant -- <your-tenant>` 生成本地运行配置
-- 按 [docs/CLOUDBASE_SETUP.md](./docs/CLOUDBASE_SETUP.md) 创建数据模型并部署 [cloudfunctions/](./cloudfunctions/) 下的云函数
-
-### 3. 上传演示图片到云存储
-
-仓库内提供了一套现成的演示图片，源文件位于 [miniprogram/assets/mock/](./miniprogram/assets/mock/)，共 18 张：
-
-- 首页 banner（2）：`banner-coffee.png` / `banner-gift.png`
-- 一级 / 二级分类缩略（6）：`category-coffee.png` / `category-bakery.png` / `category-coldbrew.png` / `category-beans.png` / `category-bagel.png` / `category-gift.png`
-- 商品主图（4）：`goods-coldbrew.png` / `goods-beans.png` / `goods-bagel.png` / `goods-gift.png`
-- 商品详情图（4）：`detail-coffee-1.png` / `detail-coffee-2.png` / `detail-bagel-1.png` / `detail-gift-1.png`
-- 评论头像（2）：`avatar-1.png` / `avatar-2.png`
-
-做法：把这 18 张图片**保留原文件名**，全部上传到 CloudBase 云存储的 `mock/retail-demo/` 目录下。
-
-### 4. 导入演示数据
-
-演示数据位于 [cloudbase/bootstrap/](./cloudbase/bootstrap/)，共 8 份 JSON、合计 28 条记录：
-
-| 文件                    | 集合 / 用途  | 记录数 |
-| ----------------------- | ------------ | ------ |
-| `category1.mock.json`   | 一级分类     | 2      |
-| `category2.mock.json`   | 二级分类     | 4      |
-| `goods_spu.mock.json`   | 商品 SPU     | 4      |
-| `goods_spec.mock.json`  | 商品规格定义 | 4      |
-| `goods_sku.mock.json`   | 商品 SKU     | 8      |
-| `comments.mock.json`    | 商品评论     | 3      |
-| `home_config.mock.json` | 首页运营配置 | 1      |
-| `store.mock.json`       | 自提门店     | 2      |
-
-导入步骤：
-
-1. 把每份 JSON 中的占位前缀 `cloud://<your-env-id>.<your-bucket>/` 全局替换成你自己的环境真实前缀（envId 与 bucket 在 CloudBase 控制台「云存储」可以看到）
-2. 按这个顺序在 CloudBase 数据模型控制台导入：`category1 -> category2 -> goods_spu -> goods_spec -> goods_sku -> comments -> home_config -> store`
-3. 关系字段已经按 `_id` 编排好，导入完成即可在小程序里看到完整首页 / 分类 / 详情 / 评论
-
-更详细的字段说明见 [cloudbase/bootstrap/README.md](./cloudbase/bootstrap/README.md) 与 [docs/CLOUDBASE_SETUP.md](./docs/CLOUDBASE_SETUP.md)。
-
-### 5. 把自己设为管理员（看到管理端入口）
-
-管理端能力（商品管理、订单发货、售后审核与退款等）在「个人中心」里通过条件渲染入口暴露：当 `user_info.role === 'admin'` 时，会出现「商家工作台 (管理员)」入口卡片。
-
-目前**还没有提供专门的「提升为管理员」功能**，请按以下步骤手动开通（一次性操作）：
-
-1. 在小程序里用要被设为管理员的微信号登录一次，触发自动建档（`cloudfunctions/login` 会在 `user_info` 集合写入这条记录）
-2. 打开 CloudBase 控制台 → 数据模型 → `user_info`
-3. 找到该记录（可按 `_openid` / 昵称定位），把字段 `role` 设为字符串 `admin`
-4. 在小程序里下拉刷新「个人中心」，「商家工作台 (管理员)」入口即会出现
-
-> 安全提示：`role` 字段没有任何前端写入入口，所有 `adminManage*` 云函数都会校验 `user.role === 'admin'`。请只把可信账号设为 admin。
->
-> 已规划：通过专用云函数 + 白名单提供「一键自助开通 / 邀请码升级」，作为后续独立 PR。
-
-完成以上 5 步后，新用户应该就能看到完整的演示首页、跑通下单链路、并以管理员身份进入管理端。
+如果 `tenants/local/` 已有游客配置，进入 `miniprogram/` 执行 `npm run sync:tenant -- local` 并重新编译。新检出时若该目录缺失，新建 `tenants/local/tenant.config.js`，写入 `module.exports = { wechat: { appId: 'touristappid' } };` 即可继承公共配置。离线版使用独立本地快照。恢复 HTTP 版执行 `npm run sync:tenant -- default` 并重新编译。
 
 ## :handshake: 商业服务（部署 / 二开 / 运维）
 
@@ -112,11 +59,11 @@ cd miniprogram && npm install
 
 - **商品展示**：首页 banner + 多 tab 推荐位、一级 / 二级分类网格、商品详情（轮播图、规格弹层、详情图、评论摘要）
 - **购物车 & 下单**：加购、规格选择、数量调整、结算页、地址选择、运费 / 应付金额服务端重算
-- **支付与回调**：微信支付工作流、支付回调写入 `wechatPayInfo`、订单状态自动流转
+- **支付与回调**：开发环境核对服务端应付金额，确认后写入模拟交易记录
 - **订单流转**：待付款 → 待发货 → 待收货 → 已完成；支持取消、删除、确认收货、超时自动收货
-- **售后**：单订单一条售后记录、可勾选多 SKU、申请 / 审核金额分别记录、退款工作流、退货物流回填
+- **售后**：单订单一条售后记录、可勾选多 SKU、申请 / 审核金额分别记录、模拟退款、退货物流回填、逐 SKU 验收和库存回补
 - **门店自提**：商品支持 `deliveryType=2`、自提门店配置、管理员确认提货
-- **物流轨迹**：通过微信物流助手 OpenAPI 拉取轨迹（需租户在物流助手后台绑定）
+- **物流** 显示承运商与运单号。实际轨迹、推广码、手机号、微信支付与退款在第五阶段联调
 - **个人中心**：地址管理、订单列表 / 详情、售后列表 / 详情、个人资料
 
 管理端能力（在「个人中心 → 商家工作台 (管理员)」入口下）：
@@ -124,47 +71,21 @@ cd miniprogram && npm install
 - 商品管理（SPU / SKU / 规格 / 分类）
 - 订单管理（物流发货、自提确认）
 - 售后管理（同意 / 拒绝、改金额、退款、收货标记）
-- 库存与门店运营基础能力
+- 库存补货、首页配置、分销审核及经营报表
 
 工程与治理能力：
 
 - 多租户 overlay：`tenants/default`、`tenants/example` 与 `sync:tenant` 脚本支持品牌差异化配置
-- 边界检查脚本：`cloudfunctions:check`、`service-boundary:check`、tenant / style 检查
+- 边界检查脚本：`service-boundary:check`、tenant / style 检查
 - husky pre-commit：拒绝私有租户文件入库、ESLint 校验
 - 开源治理：Issue / PR 模板、`Quality Gate` workflow、Release workflow、CHANGELOG
 
 ## :building_construction: 技术实现
 
-本节聚焦“代码是怎么组织的”——架构分层、命名约束、权限基线、订单 / 售后流转与数据模型。
-
-### 1. 三层架构（Cloud-Service-Page）
-
-- **Cloud 层**：CloudBase 云函数 + Data Model + 工作流，承担核心业务逻辑、权限校验、金额重算
-- **Service 层**：[miniprogram/services/](./miniprogram/services/)，封装云端调用、数据清洗 / 格式化 / 状态映射
-- **Page 层**：[miniprogram/pages/](./miniprogram/pages/)，只负责视图状态与用户交互，通过 service 接口拿数据
-
-### 2. 命名与边界约束
-
-- 管理端云函数：统一 `adminManage*`
-- 用户侧写操作：统一 `manage*`
-- 用户侧读操作：优先留在 `miniprogram/services/`，配合 CloudBase 权限与 `_openid` 过滤
-- 特殊云函数：`login`、`createOrder`、`unifiedOrder`、回调、定时器、`generateQRCode`、`getLogisticsTrack` 走独立命名
-- 页面与 `app.js`：**禁止**直接调用 `wx.cloud.callFunction` / `wx.cloud.database` / `cloudModels`，统一封装到 `miniprogram/services/`
-- 样式：连字符命名（kebab-case）
-
-仓库自带两条自动检查（`npm run check` 时一并执行）：
-
-- `npm run cloudfunctions:check`：校验云函数命名 / 例外名单
-- `npm run service-boundary:check`：校验 `app.js` / `pages/` 不直接触碰 CloudBase 读写 API
-
-### 3. CloudBase 权限基线
-
-按集合类型统一收紧权限，而不是逐页处理：
-
-- **用户私有集合**（`cart` / `order` / `after-service` / `address` / `user_info`）：前端只读自己记录、不开放写权限，写操作走 `manage*` 云函数
-- **运营集合**（`home_config` / `store`）：前端只读，修改通过管理端云函数或控制台
-- **商品展示集合**（`goods_spu` / `goods_sku` / `goods_spec` / `category2` / `comments`）：前端按需开放只读，管理端写操作走 `adminManage*`
-- **管理端能力**：统一走 `adminManage*` service + 云函数，云函数内部校验 `user.role === 'admin'`
+- **小程序**　[页面](./miniprogram/pages/)负责交互与展示。主包和分包 Service 通过[平台入口](./miniprogram/services/platform.js)复用客户端、身份和图片地址转换。
+- **后端**　[NestJS](./backend/src/)按 `/api/v1` 提供接口，使用 Prisma 事务更新商品、订单、库存和资金记录。
+- **权限**　公开目录支持匿名读取。用户资料、地址、购物车、交易和售后根据已验证的会话确定归属，管理接口要求 `admin` 角色。图片按用途上传，售后凭证仅供本人和店长查看。
+- **检查**　在 `miniprogram/` 生成配置后运行 `npm run service-boundary:check`。Git 工作区另用 `npm run tenant-boundary:check` 核对跟踪文件。见[二次开发约束](./docs/SECONDARY_DEVELOPMENT.md)。
 
 ## :brain: AI 协同与 Vibe Coding
 
@@ -172,7 +93,7 @@ cd miniprogram && npm install
 
 ### 1. 强大的 MCP 扩展 (Model Context Protocol)
 
-通过集成两大核心 MCP 服务，AI 获得了直接操作底层基础设施的能力：
+以下为原项目采用的 MCP 扩展，当前本地开发流程见上方快速开始。
 
 - **CloudBase MCP**：允许 AI 直接管理云数据库（SQL/NoSQL）、部署云函数、管理云存储及配置安全规则。
 - **TDesign MCP**：由 TDesign 团队提供，AI 可以直接获取最精准的 UI 组件文档、变更日志及 DOM 结构，确保 UI 实现的严丝合缝。
@@ -190,7 +111,7 @@ cd miniprogram && npm install
 ### 3. Vibe Coding 在本项目中的使用方式
 
 - **前端落地**：协助组织页面结构、组件调用与样式 token，使实现保持在 TDesign + 原生小程序能力这一主路径上
-- **云开发实现**：协助梳理订单、支付、售后、物流等业务链路对应的 service、云函数与数据模型
+- **后端实现** 协助梳理订单、支付、售后、物流对应的 Service、接口与数据模型
 - **设计与文档产出**：根据现有实现补齐设计系统、数据模型说明、FAQ、TROUBLESHOOTING 等文档
 - **质量守护**：维护边界检查脚本、仓库治理配置与提交前校验，减少回归与误提交
 
@@ -201,19 +122,16 @@ cd miniprogram && npm install
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING_PAYMENT: 创建订单
-    PENDING_PAYMENT --> PENDING_DELIVERY: 支付成功回调
+    PENDING_PAYMENT --> PENDING_DELIVERY: 确认模拟支付
     PENDING_DELIVERY --> PENDING_RECEIPT: 管理员发货/自提确认
     PENDING_RECEIPT --> COMPLETE: 用户确认收货 / 超时自动收货
-    PENDING_PAYMENT --> CANCELED_NOT_PAYMENT: 取消/超时
-    PENDING_DELIVERY --> CANCELED_PAYMENT: 取消（已付款）
+    PENDING_PAYMENT --> CANCELED_NOT_PAYMENT: 买家取消
+    PENDING_PAYMENT --> PAYMENT_TIMEOUT: 超过一小时
+    PENDING_DELIVERY --> CANCELED_PAYMENT: 整单退款完成
     COMPLETE --> [*]
 ```
 
-关键实现点：
-
-- 支付入单：`unifiedOrder` 调用支付工作流；`paymentCallback` 写入 `order.wechatPayInfo` 并把订单更新为 `PENDING_DELIVERY`
-- 发货 / 自提：物流单写 `order.logistics + shippedTime`；门店自提由管理员手动确认提货
-- 确认收货：`manageOrder.confirmReceipt`；超时自动收货由 `confirmReceiptTimer`（默认 10 天）执行；售后进行中会跳过
+下单时由后端重算金额并扣库存。同一提交内容重试沿用 submissionId。超时或主动取消待付订单会回补库存。已付订单按售后流程审核，发货前整单退实付含运费，部分退款按剩余件数履约。发货或确认提货超过 10 天自动收货，售后处理中暂停收货。
 
 售后流转（**单订单仅一条售后**，支持多 SKU 勾选）：
 
@@ -229,9 +147,7 @@ stateDiagram-v2
     THE_APPROVED --> COMPLETE: 仅退款直接退款
 ```
 
-- 申请：`manageAfterService.apply`；同一订单已有售后会被拒绝
-- 审核改金额：`after-service.applyAmount` / `audit.approvedAmount` / `amount` 三段式
-- 退款：`adminManageAfterService.refund` 调用退款工作流，元 → 分换算并校验不超过 `wechatPayInfo.totalFee`
+申请、审核和退款金额分别记账，调整退款金额须说明原因。买家寄回后，店长逐 SKU 填写可售件数，退款成功时回补相应数量。收货异常时可售数量记为 0。
 
 ## :database: 数据模型概览
 
@@ -240,17 +156,17 @@ stateDiagram-v2
 ```mermaid
 classDiagram
     class goods_spu {
-        +String spuId
+        +String id
         +String title
         +String primaryImage
-        +Number minSalePrice
+        +Int minSalePriceCents
         +Boolean isPutOnSale
     }
     class goods_sku {
         +String skuId
         +String spuId
         +Array specValues
-        +Number price
+        +Int priceCents
         +Number stock
     }
     class goods_spec {
@@ -259,7 +175,7 @@ classDiagram
         +Array values
     }
     class category2 {
-        +String category2Id
+        +String id
         +String category2Name
     }
 
@@ -269,32 +185,26 @@ classDiagram
 ```
 
 - 商品模块：`goods_spu` / `goods_sku` / `goods_spec`
-- 交易模块：`order` / `cart`
-- 服务模块：`address` / `comments` / `after-service`
+- 交易模块：`order` / `order_item` / `cart` / `payment` / `refund`
+- 服务模块：`address` / `comments` / `after_sale`
 - 用户与运营：`user_info` / `home_config` / `store`
 
 完整字段定义见 [DATA_MODELS.md](./DATA_MODELS.md)。
 
-> 金额单位：业务层统一“元”；微信支付 / 退款工作流使用“分”，调用时做元 → 分换算并校验上限。
+> 数据库和 HTTP 接口使用整数分，Service 转为页面展示的元值。
 
 ## :gear: 多租户与配置
 
 本仓库以“**开源内核 + 私有 overlay**”模式运作。除 `tenants/default/` 与 `tenants/example/` 外，所有 `tenants/*/` 目录都被 `.gitignore` 忽略，并且 husky pre-commit 会拒绝任何私有租户文件入库——**生产敏感配置不会进入版本控制**。
 
-新建租户：
-
-```bash
-cp -R tenants/example tenants/<your-brand>
-$EDITOR tenants/<your-brand>/tenant.config.js   # 仅写差异项
-cd miniprogram && npm run sync:tenant -- <your-brand>
-```
+按[租户模板说明](./tenants/example/README.md)新建私有租户，填写 API 根站点、租户标识及微信配置。商户使用独立数据库、上传目录和密钥。
 
 关键路径：
 
 - `tenants/default/tenant.config.js`：所有租户共享的公共默认值
 - `tenants/example/tenant.config.js`：租户配置示例
 - `tenants/<tenant>/tenant.config.js`：租户私有源配置；新增一个目录就是新增一个 tenant
-- `miniprogram/config/runtime.js`、`cloudfunctions/*/config.private.js`：sync 脚本生成的运行时文件，已 `.gitignore`
+- `miniprogram/config/runtime.js`：sync 脚本生成的运行时文件，已 `.gitignore`
 - `miniprogram/app.template.json` / `sitemap.template.json` / `project.config.template.json`：开源模板；对应实际文件均为本地生成，不入库
 
 > ⚠️ 严禁把真实的 `envId`、`appId`、手机号、商户号、收件地址写入 `tenants/example/` 或主仓任何文件。需要差异化时优先选择：① 配置项 → ②UI 覆盖点 → ③ 行为钩子 → ④fork（最后手段）。详见 [docs/SECONDARY_DEVELOPMENT.md](./docs/SECONDARY_DEVELOPMENT.md)。
@@ -303,26 +213,16 @@ cd miniprogram && npm run sync:tenant -- <your-brand>
 
 - **前端框架**：微信小程序原生框架 (JavaScript / WXSS)
 - **UI 组件库**：[TDesign Miniprogram](https://tdesign.tencent.com/miniprogram/)
-- **后端服务**：微信云开发 (CloudBase) + 云函数
-- **存储层**: 腾讯云云开发 文档型数据库
+- **后端服务** NestJS、TypeScript、Prisma
+- **存储层** PostgreSQL 17 和独立上传目录
 - **代码规范**：ESLint + Prettier
 
 ## :open_file_folder: 目录结构
 
 ```text
-cloudfunctions/
-├── adminManageAfterService/ # 管理端售后处理
-├── adminManageOrder/        # 管理端订单发货/自提
-├── createOrder/             # 服务端创建订单并重算金额
-├── confirmReceiptTimer/     # 超时自动收货
-├── getLogisticsTrack/       # 调用微信物流助手查询物流轨迹
-├── manageAfterService/      # 用户售后申请/撤销/填写物流
-├── manageAddress/           # 用户地址写操作
-├── manageOrder/             # 订单取消/删除/确认收货
-├── unifiedOrder/            # 下单支付工作流入口
-├── paymentCallback/         # 支付回调
-└── refundCallback/          # 退款回调
-
+backend/                    # NestJS 接口、Prisma 模型与迁移、定向测试
+data/demo/                  # 后端及离线构建共享的公开数据
+tenants/                    # 公开默认值、商户示例及本机差异配置
 miniprogram/
 ├── components/             # 全局公共组件
 │   ├── load-more/          # 加载更多组件
@@ -342,7 +242,8 @@ miniprogram/
 │   ├── order/              # 订单模块 (结算、列表、详情、售后)
 │   └── usercenter/         # 个人中心 (地址管理、个人信息)
 ├── services/               # 业务接口服务
-│   ├── admin/              # 管理端接口
+│   ├── api/                # HTTP 客户端和字段适配
+│   ├── offline/            # 独立离线演示
 │   ├── good/               # 商品相关接口
 │   ├── cart/               # 购物车相关接口
 │   ├── order/              # 订单相关接口（含用户侧订单/售后读操作）
@@ -355,9 +256,9 @@ miniprogram/
 
 - **组件使用**：优先使用 TDesign 提供的标准组件，对简单结构使用原生 WXML + 全局公共样式，避免过度封装
 - **数据交互**：业务逻辑统一封装在 `miniprogram/services/`，页面逻辑只负责数据绑定
-- **代码校验**：执行 `npm run check` 会一并跑 ESLint、tenant / cloudfunctions / service-boundary 检查；提交前 husky 会拦截
+- **代码校验**：执行 `npm run check` 会一并跑 ESLint、tenant / service-boundary 检查；提交前 husky 会拦截
 - **基础库兼容**：小程序端按 ES2020 编写；若目标基础库不支持可选链等语法，请避免直接使用或自行转译
-- **平台能力**：租户需自行开通并配置微信支付、退款工作流、微信物流助手、手机号 OpenAPI、小程序码 OpenAPI；物流公司 `code` 需与微信物流助手 `deliveryId` 一致
+- **平台能力**：租户需自行开通并配置微信支付与退款、微信物流助手、手机号 OpenAPI、小程序码 OpenAPI；物流公司 `code` 需与微信物流助手 `deliveryId` 一致
 - **IDE**：建议使用微信开发者工具 + VSCode；AI 协同建议结合 GitHub Copilot 或 Codex / Claude Code
 
 ## :page_with_curl: 协议

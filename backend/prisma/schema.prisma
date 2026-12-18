@@ -1,0 +1,393 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Category1 {
+  id        String      @id
+  code      String      @unique
+  name      String
+  thumbnail String
+  createdAt DateTime
+  updatedAt DateTime
+  children  Category2[]
+
+  @@map("category1")
+}
+
+model Category2 {
+  id        String     @id
+  code      String     @unique
+  name      String
+  thumbnail String
+  parentId  String
+  parent    Category1  @relation(fields: [parentId], references: [id])
+  createdAt DateTime
+  updatedAt DateTime
+  goods     GoodsSpu[]
+
+  @@index([parentId])
+  @@map("category2")
+}
+
+model GoodsSpu {
+  id                String      @id
+  spuCode           String      @unique
+  title             String
+  primaryImage      String
+  images            String[]
+  desc              String[]
+  minSalePriceCents Int
+  maxLinePriceCents Int
+  soldNum           Int
+  spuStockQuantity  Int
+  isPutOnSale       Boolean
+  tags              String[]
+  categoryId        String
+  category          Category2   @relation(fields: [categoryId], references: [id])
+  createdAt         DateTime
+  updatedAt         DateTime
+  specs             GoodsSpec[]
+  skus              GoodsSku[]
+  comments          Comment[]
+
+  @@index([categoryId])
+  @@index([updatedAt, id])
+  @@map("goods_spu")
+}
+
+model GoodsSpec {
+  id        String   @id
+  specId    String
+  title     String
+  values    Json
+  sortOrder Int
+  spuId     String
+  spu       GoodsSpu @relation(fields: [spuId], references: [id])
+  createdAt DateTime
+  updatedAt DateTime
+
+  @@unique([spuId, specId])
+  @@map("goods_spec")
+}
+
+model GoodsSku {
+  id           String   @id
+  skuId        String   @unique
+  spuId        String
+  spu          GoodsSpu @relation(fields: [spuId], references: [id])
+  image        String
+  specValues   Json
+  priceCents   Int
+  stock        Int
+  soldQuantity Int
+  isDefault    Boolean
+  createdAt    DateTime
+  updatedAt    DateTime
+  comments     Comment[]
+  cartItems    Cart[]
+  orderItems   OrderItem[]
+
+  @@index([spuId])
+  @@map("goods_sku")
+}
+
+model Comment {
+  id               String    @id
+  spuId            String
+  spu              GoodsSpu  @relation(fields: [spuId], references: [id])
+  skuId            String?
+  sku              GoodsSku? @relation(fields: [skuId], references: [skuId])
+  uid              String?
+  user             UserInfo? @relation(fields: [uid], references: [id], onDelete: Restrict)
+  orderId          String?
+  order            Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  serviceScore     Int?
+  logisticsScore   Int?
+  specs            String
+  commentContent   String
+  commentScore     Int
+  userName         String
+  userHeadUrl      String
+  commentResources Json
+  isAnonymity      Boolean
+  isAutoComment    Boolean
+  sellerReply      String
+  goods            Json
+  createdAt        DateTime
+  updatedAt        DateTime
+
+  @@index([spuId, createdAt, id])
+  @@unique([orderId, skuId])
+  @@map("comments")
+}
+
+model HomeConfig {
+  id                String   @id
+  searchPlaceholder String
+  swiper            Json
+  tabList           Json
+  createdAt         DateTime
+  updatedAt         DateTime
+
+  @@map("home_config")
+}
+
+model Store {
+  id            String   @id
+  name          String
+  address       String
+  geoLoc        Json?
+  phone         String
+  businessHours String
+  status        Int
+  createdAt     DateTime
+  updatedAt     DateTime
+
+  @@map("store")
+}
+
+model UserInfo {
+  id                String    @id @default(uuid())
+  tenant            String
+  identity          String
+  role              String    @default("buyer")
+  distributorStatus String    @default("none")
+  applicationId     String?   @unique
+  appliedAt         DateTime?
+  reviewedAt        DateTime?
+  rejectReason      String?
+  referrerId        String?
+  referrerAt        DateTime?
+  referrer          UserInfo? @relation("Referral", fields: [referrerId], references: [id], onDelete: SetNull)
+  referrals         UserInfo[] @relation("Referral")
+  nickName          String    @default("微信用户")
+  gender            Int       @default(0)
+  avatarUrl         String    @default("")
+  phoneNumber       String    @default("")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  addresses         Address[]
+  cartItems         Cart[]
+  comments          Comment[]
+  orders            Order[]
+  tradeImages       TradeImage[]
+
+  @@unique([tenant, identity])
+  @@index([tenant, appliedAt, id])
+  @@index([referrerId])
+  @@map("user_info")
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String
+  user          UserInfo @relation(fields: [userId], references: [id])
+  name          String
+  phone         String
+  provinceName  String
+  provinceCode  String   @default("")
+  cityName      String
+  cityCode      String   @default("")
+  districtName  String
+  districtCode  String   @default("")
+  detailAddress String
+  fullAddress   String
+  addressTag    String   @default("")
+  isDefault     Boolean  @default(false)
+  isValid       Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // 每人一个有效默认地址由迁移中的部分唯一索引约束。
+  @@index([userId, isValid])
+  @@map("address")
+}
+
+model Cart {
+  id         String   @id @default(uuid())
+  userId     String
+  user       UserInfo @relation(fields: [userId], references: [id])
+  skuId      String
+  sku        GoodsSku @relation(fields: [skuId], references: [skuId])
+  quantity   Int
+  isSelected Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, skuId])
+  @@index([skuId])
+  @@map("cart")
+}
+
+model Order {
+  id                   String      @id @default(uuid())
+  orderNo              String      @unique
+  userId               String
+  user                 UserInfo    @relation(fields: [userId], references: [id])
+  submissionId         String
+  requestHash          String
+  status               String      @default("PENDING_PAYMENT")
+  deliveryType         Int
+  userAddress          Json?
+  pickupStore          Json?
+  orderRemark          String      @default("")
+  invoiceData          Json?
+  distributorId        String?
+  distributorNickName  String?
+  totalGoodsCount      Int
+  totalSalePriceCents  Int
+  deliveryFeeCents     Int
+  promotionAmountCents Int         @default(0)
+  totalPayAmountCents  Int
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  items                OrderItem[]
+  payTime              DateTime?
+  shippedTime          DateTime?
+  receiptTime          DateTime?
+  cancelTime           DateTime?
+  cancelReason         String?
+  deletedAt            DateTime?
+  logistics            Json?
+  isCommented          Boolean     @default(false)
+  payment              Payment?
+  afterSale            AfterSale?
+  comments             Comment[]
+
+  @@unique([userId, submissionId])
+  @@index([status, shippedTime])
+  @@index([payTime])
+  @@index([distributorId, payTime(sort: Desc), id])
+  @@index([userId, createdAt(sort: Desc), id])
+  @@index([status, createdAt(sort: Desc), id])
+  @@map("order")
+}
+
+model OrderItem {
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id])
+  position   Int
+  spuId      String
+  skuId      String
+  sku        GoodsSku @relation(fields: [skuId], references: [skuId], onDelete: Restrict, onUpdate: Restrict)
+  title      String
+  thumb      String
+  specInfo   Json
+  priceCents Int
+  quantity   Int
+  canceledQuantity Int @default(0)
+
+  @@id([orderId, skuId])
+  @@unique([orderId, position])
+  @@index([skuId])
+  @@map("order_item")
+}
+
+model Payment {
+  orderId       String   @id
+  order         Order    @relation(fields: [orderId], references: [id])
+  transactionId String   @unique
+  amountCents   Int
+  paidAt        DateTime
+  notification  TradeNotification?
+
+  @@map("payment")
+}
+
+model TradeNotification {
+  eventId      String   @id
+  paymentId    String?  @unique
+  payment      Payment? @relation(fields: [paymentId], references: [orderId], onDelete: Restrict)
+  refundId     String?  @unique
+  refund       Refund?  @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  result       String
+  processedAt  DateTime @default(now())
+
+  @@map("trade_notification")
+}
+
+model AfterSale {
+  id                  String           @id @default(uuid())
+  rightsNo            String           @unique
+  orderId             String           @unique
+  order               Order            @relation(fields: [orderId], references: [id])
+  type                Int
+  status              Int              @default(10)
+  reason              String
+  desc                String           @default("")
+  images              String[]
+  attachments         TradeImage[]
+  logistics           Json?
+  applyAmountCents    Int
+  approvedAmountCents Int?
+  refundedAmountCents Int              @default(0)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  items               AfterSaleItem[]
+  history             AfterSaleEvent[]
+  refunds             Refund[]
+
+  @@index([createdAt(sort: Desc), id])
+  @@map("after_sale")
+}
+
+model AfterSaleItem {
+  afterSaleId       String
+  afterSale         AfterSale @relation(fields: [afterSaleId], references: [id])
+  skuId             String
+  quantity          Int
+  resalableQuantity Int       @default(0)
+
+  @@id([afterSaleId, skuId])
+  @@map("after_sale_item")
+}
+
+model AfterSaleEvent {
+  id          Int       @id @default(autoincrement())
+  afterSaleId String
+  afterSale   AfterSale @relation(fields: [afterSaleId], references: [id])
+  action      String
+  status      Int
+  actorId     String
+  role        String
+  remark      String
+  amountCents Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([afterSaleId, id])
+  @@map("after_sale_event")
+}
+
+model Refund {
+  id           String     @id @default(uuid())
+  afterSaleId  String
+  afterSale    AfterSale  @relation(fields: [afterSaleId], references: [id])
+  amountCents  Int
+  result       String
+  remark       String
+  createdAt    DateTime   @default(now())
+  notification TradeNotification?
+
+  @@index([afterSaleId])
+  @@map("refund")
+}
+
+model TradeImage {
+  id          String     @id
+  userId      String
+  user        UserInfo   @relation(fields: [userId], references: [id])
+  purpose     String
+  path        String     @unique
+  mimeType    String
+  afterSaleId String?
+  afterSale   AfterSale? @relation(fields: [afterSaleId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([afterSaleId])
+  @@map("trade_image")
+}

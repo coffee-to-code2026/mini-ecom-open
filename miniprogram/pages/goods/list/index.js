@@ -1,3 +1,4 @@
+import { storage } from '../../../services/platform';
 import { fetchGoodsList as fetchGoodsListService } from '../services/fetchGoodsList';
 import { addCart } from '../../../services/cart/cart';
 import { dispatchLogin } from '../../../services/common/login';
@@ -19,6 +20,7 @@ const LOAD_STATUS = {
   MORE: 0,
   LOADING: 1,
   NO_MORE: 2,
+  ERROR: 3,
 };
 
 const initFilters = {
@@ -28,6 +30,7 @@ const initFilters = {
 
 Page({
   data: {
+    keyword: '',
     goodsList: [],
     filter: initFilters,
     hasLoaded: false,
@@ -45,16 +48,22 @@ Page({
 
   onLoad(options) {
     const { categoryId, categoryName } = options;
-    console.log('onLoad:', options);
     this.categoryId = categoryId || '';
+    this.setData({ keyword: decodeURIComponent(options.keyword || '') });
     if (categoryName) {
       wx.setNavigationBarTitle({ title: decodeURIComponent(categoryName) });
     }
     this.resetAndFetch();
   },
 
+  searchGoods(e) {
+    this.setData({ keyword: e.detail.value.trim() });
+    this.resetAndFetch();
+  },
+
   onReachBottom() {
-    const { goodsList } = this.data;
+    const { goodsList, loadMoreStatus } = this.data;
+    if (loadMoreStatus !== LOAD_STATUS.MORE) return;
     if (goodsList.length >= this.total) {
       this.setData({ loadMoreStatus: LOAD_STATUS.NO_MORE });
       return;
@@ -114,7 +123,11 @@ Page({
 
   resetAndFetch() {
     this.pageNum = 1;
-    this.fetchGoodsList(true);
+    return this.fetchGoodsList(true);
+  },
+
+  handleRetry() {
+    return this.fetchGoodsList(this.retryFromStart);
   },
 
   // ========== 数据加载 ==========
@@ -124,6 +137,7 @@ Page({
 
     const params = {
       categoryId: this.categoryId,
+      keyword: this.data.keyword,
       pageNum: reset ? 1 : this.pageNum + 1,
       pageSize: this.pageSize,
       minPrice: minVal ? Number(minVal) * 100 : 0,
@@ -143,13 +157,20 @@ Page({
 
   async fetchGoodsList(reset = true) {
     const { loadMoreStatus, goodsList = [] } = this.data;
-    if (loadMoreStatus === LOAD_STATUS.LOADING) return; // 正在加载中
+    if (!reset && loadMoreStatus === LOAD_STATUS.LOADING) return;
+    this.loadSequence = (this.loadSequence || 0) + 1;
+    const sequence = this.loadSequence;
 
-    this.setData({ loadMoreStatus: LOAD_STATUS.LOADING, loading: true });
+    this.setData({
+      loadMoreStatus: LOAD_STATUS.LOADING,
+      loading: true,
+      ...(reset ? { hasLoaded: false, goodsList: [] } : {}),
+    });
 
     try {
       const params = this.getQueryParams(reset);
       const result = await fetchGoodsListService(params);
+      if (sequence !== this.loadSequence) return;
       const { spuList, totalCount = 0 } = result;
 
       if (totalCount === 0 && reset) {
@@ -176,8 +197,10 @@ Page({
         loading: false,
       });
     } catch (error) {
-      console.error('Error loading goods list:', error);
-      this.setData({ loading: false, loadMoreStatus: LOAD_STATUS.MORE });
+      if (sequence !== this.loadSequence) return;
+      wx.showToast({ title: error.message || '商品加载失败，请重试', icon: 'none' });
+      this.retryFromStart = reset;
+      this.setData({ loading: false, loadMoreStatus: LOAD_STATUS.ERROR });
     }
   },
 
@@ -214,7 +237,7 @@ Page({
       return;
     }
 
-    const userInfo = wx.getStorageSync('userInfo');
+    const userInfo = storage.getStorageSync('userInfo');
     if (userInfo && userInfo._openid) {
       await this.performAddToCart(userInfo._openid, goods);
     } else {
@@ -234,7 +257,7 @@ Page({
     try {
       const userData = await dispatchLogin();
       if (userData) {
-        wx.setStorageSync('userInfo', userData);
+        storage.setStorageSync('userInfo', userData);
         wx.hideLoading();
         await this.performAddToCart(userData._openid, goods);
       } else {
@@ -249,7 +272,6 @@ Page({
 
   async performAddToCart(openId, goods) {
     try {
-      console.log('performAddToCart', openId, goods);
       const cartData = {
         spuId: goods.spuId,
         skuId: goods.defaultSku.skuId,

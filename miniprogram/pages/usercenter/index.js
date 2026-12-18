@@ -1,15 +1,16 @@
+import { storage, accounts, currentAccount, selectAccount } from '../../services/platform';
 import { fetchOrderTagInfos, fetchUserInfo } from '../../services/usercenter/fetchUsercenter';
 import { dispatchLogin } from '../../services/common/login';
-import { generateUserQRCode } from '../../services/usercenter/qrcode';
+import { applyDistributor, setReferrer } from '../../services/usercenter/qrcode';
 import { OrderStatus } from '../../services/order/orderConfig';
-import { runtimeConfig } from '../../config/index';
+import { runtimeConfig, config } from '../../config/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 
 function buildMenuData() {
   const firstGroup = [];
   if (runtimeConfig.features.distributor) {
     firstGroup.push({
-      title: '我的二维码',
+      title: config.useMock ? '我的二维码' : '分销申请',
       tit: '',
       url: '',
       type: 'qrcode',
@@ -78,10 +79,12 @@ const orderTagInfos = [
 ];
 
 const getDefaultData = () => ({
+  isAdmin: false,
+  account: currentAccount(),
   showMakePhone: false,
   userInfo: {
     avatarUrl: '',
-    nickName: '正在登录...',
+    nickName: '点击登录',
     phoneNumber: '',
   },
   menuData: buildMenuData(),
@@ -94,8 +97,6 @@ const getDefaultData = () => ({
   showKefu: runtimeConfig.customerService.showOnlineChat,
   tenantFeatures: runtimeConfig.features,
   versionNo: 'v1.0.0',
-  showQRCode: false,
-  myQRCodeUrl: '',
 });
 
 const ONE = 1; // 未登录
@@ -119,78 +120,69 @@ Page({
   },
 
   async handlePullDownRefresh() {
-    // 刷新时获取最新用户信息和订单数据
-    const userInfo = await fetchUserInfo();
-    const orderTagInfos = await fetchOrderTagInfos();
-
-    // 更新本地缓存
-    if (userInfo && userInfo._openid) {
-      wx.setStorageSync('userInfo', userInfo);
-    }
-
-    const nextStep =
-      userInfo && userInfo.phoneNumber ? THREE : userInfo && userInfo._openid ? TWO : ONE;
-
-    this.setData({
-      userInfo,
-      orderTagInfos,
-      currAuthStep: nextStep,
-    });
-    wx.stopPullDownRefresh();
-  },
-
-  // 页面初始化/刷新数据
-  init() {
-    this.loadLoginStatus();
-  },
-
-  // 检查本地缓存，判断并更新登录状态
-  async loadLoginStatus() {
-    console.log('checkLoginStatus...');
-
-    // 优先从云端获取最新用户信息，保证状态同步
-    let userInfo = wx.getStorageSync('userInfo');
-
     try {
-      const cloudUserInfo = await fetchUserInfo();
-      if (cloudUserInfo && cloudUserInfo._openid) {
-        userInfo = cloudUserInfo;
-        wx.setStorageSync('userInfo', userInfo);
-      }
-    } catch (e) {
-      console.error('loadLoginStatus fetchUserInfo failed', e);
+      await this.loadLoginStatus();
+    } finally {
+      wx.stopPullDownRefresh();
     }
+  },
 
-    console.log('current user info:', userInfo);
+  init() {
+    return this.loadLoginStatus();
+  },
 
-    // 用户信息保持在缓存中
-    if (userInfo && userInfo._openid) {
-      const hasProfile = userInfo.nickName && userInfo.nickName !== '微信用户';
-      // 获取当前用户的状态
-      const orderTagInfos = await fetchOrderTagInfos();
-      // 判断AuthStep: 有手机号->3, 否则已登录->2
-      const nextStep = userInfo.phoneNumber ? THREE : TWO;
-
+  async loadLoginStatus() {
+    try {
+      const userInfo = await fetchUserInfo();
+      if (!userInfo._openid) {
+        this.setData(getDefaultData());
+        return;
+      }
       this.setData({
         userInfo,
-        orderTagInfos,
-        currAuthStep: nextStep,
-        isAdmin: userInfo.role === 'admin', // Check for admin role
+        account: currentAccount(),
+        isAdmin: userInfo.role === 'admin',
+        currAuthStep: userInfo.phoneNumber ? THREE : TWO,
       });
-      console.log('current auth step:', nextStep, hasProfile, 'isAdmin:', this.data.isAdmin);
-    } else {
-      this.setData({
-        userInfo: {},
-        currAuthStep: ONE,
-        isAdmin: false,
-      });
+      const counts = await fetchOrderTagInfos();
+      this.setData({ orderTagInfos: counts });
+    } catch (error) {
+      if (error.code === 'SESSION_CHANGED') return;
+      this.setData({ isAdmin: false });
+      wx.showToast({ title: error.message || '加载失败，请下拉重试', icon: 'none' });
     }
+  },
+
+  switchAccount() {
+    wx.showActionSheet({
+      itemList: ['买家甲 · buyer-a', '买家乙 · buyer-b', '店长 · manager'],
+      success: ({ tapIndex }) => {
+        selectAccount(accounts[tapIndex]);
+        wx.reLaunch({ url: '/pages/usercenter/index' });
+      },
+    });
+  },
+
+  editReferrer() {
+    wx.showModal({
+      title: '设置推荐人',
+      editable: true,
+      placeholderText: '已通过审核的分销员 ID',
+      success: async ({ confirm, content }) => {
+        if (!confirm || !content.trim()) return;
+        try {
+          await setReferrer(content.trim());
+          wx.showToast({ title: '推荐人已设置' });
+        } catch (error) {
+          wx.showToast({ title: error.message, icon: 'none' });
+        }
+      },
+    });
   },
 
   // 用户卡片点击统一入口
   handleUserCardClick() {
     const { currAuthStep } = this.data;
-    console.log('clickUserHeader, step:', currAuthStep);
 
     if (currAuthStep === ONE) {
       // 状态一：未登录，执行登录
@@ -206,30 +198,9 @@ Page({
     wx.showLoading({ title: '正在登录...' });
     try {
       const userData = await dispatchLogin();
-      console.log('登录调用成功:', userData);
-
-      wx.setStorageSync('userInfo', userData);
-
-      const userInfo = userData;
-      // Step 1: 未登录
-      // Step 2: 已登录，无手机号 -> 状态2
-      // Step 3: 已登录，有手机号 -> 状态3
-      const nextStep = userInfo.phoneNumber ? THREE : TWO;
-
-      // 登录成功后刷新订单数量
-      this.init();
-
-      this.setData({
-        userInfo,
-        currAuthStep: nextStep,
-      });
-
-      if (nextStep === TWO) {
-        Toast({ context: this, selector: '#t-toast', message: '请完善手机号信息' });
-        // 下一步可以自动跳转，也可以等待用户点击
-      }
+      storage.setStorageSync('userInfo', userData);
+      await this.init();
     } catch (err) {
-      console.log('登录调用失败:', err);
       Toast({ context: this, selector: '#t-toast', message: `登录调用失败: ${err.message}` });
     } finally {
       wx.hideLoading();
@@ -302,54 +273,21 @@ Page({
       return;
     }
 
-    if (userInfo.distributorStatus === 'APPROVED' && this.data.myQRCodeUrl) {
-      this.setData({ showQRCode: true });
-      return;
-    }
-
-    wx.showLoading({ title: '处理中...' });
-
     try {
-      const data = await generateUserQRCode();
-      console.log('generateQRCode result:', data);
-      const status = data && data.status;
-
-      if (status !== 'APPROVED') {
-        Toast({
-          context: this,
-          selector: '#t-toast',
-          message: data._message || '已提交审核，请等待管理员处理',
+      const result = await applyDistributor();
+      if (result.distributorStatus === 'APPROVED') {
+        wx.showModal({
+          title: '分销审核已通过',
+          content: '微信推广码尚未接入。分销员 ID 为 ' + result.id,
+          confirmText: '复制 ID',
+          success: ({ confirm }) => {
+            if (confirm) wx.setClipboardData({ data: result.id });
+          },
         });
-        this.setData({ showQRCode: false });
-        return;
-      }
-
-      if (data && data.fileID) {
-        this.setData({
-          showQRCode: true,
-          myQRCodeUrl: data.fileID,
-        });
-      } else {
-        throw new Error('生成失败');
-      }
-    } catch (err) {
-      console.error(err);
-
-      Toast({
-        context: this,
-        selector: '#t-toast',
-        message: '生成失败，请重试',
-      });
-
-      // 失败时关闭弹窗，方便用户重试
-      this.setData({ showQRCode: false });
-    } finally {
-      wx.hideLoading();
+      } else wx.showToast({ title: result.message || '已提交申请，等待店长审核', icon: 'none' });
+    } catch (error) {
+      wx.showToast({ title: error.message, icon: 'none' });
     }
-  },
-
-  handleCloseQRCode() {
-    this.setData({ showQRCode: false });
   },
 
   handleOrderNav(e) {

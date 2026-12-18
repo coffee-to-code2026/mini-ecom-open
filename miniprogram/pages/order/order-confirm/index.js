@@ -1,15 +1,16 @@
+import { storage, requestPayment } from '../../../services/platform';
 import Toast from 'tdesign-miniprogram/toast/index';
-import { getDefaultAddress } from '../../user/services/address/address';
-import { addressPicker } from '../../user/services/address/channel';
-// import { saveOrder, deleteCartItems, checkStock, deductStock } from '../../../services/order/orderConfirm';
+import { fetchAddressById, getDefaultAddress } from '../../../services/address/address';
+import { addressPicker } from '../../../services/address/channel';
 import { getPaymentParams } from '../services/payment';
-import { createOrder } from '../services/createOrder';
+import { createOrder, shippingRules } from '../services/createOrder';
 import { fetchStoreList } from '../services/store/store';
 import { INVOICE_TYPES, TITLE_TYPES, CONTENT_TYPES } from '../services/invoiceConstants';
-import { runtimeConfig } from '../../../config/index';
+import { config, runtimeConfig } from '../../../config/index';
 
 Page({
   data: {
+    offline: config.simulatedPayment,
     loading: true,
 
     // 简化：直接使用商品列表，不分店铺
@@ -69,10 +70,11 @@ Page({
   async onLoad() {
     try {
       this.setData({ loading: true });
+      this.shipping = await shippingRules();
       await this.initOrderData();
       // 预加载门店列表
       if (this.data.pickupEnabled) {
-        this.loadStoreList();
+        await this.loadStoreList();
       }
     } catch (error) {
       console.error('页面初始化失败:', error);
@@ -88,7 +90,7 @@ Page({
       this.setData({ selectedStore: list[0] });
     }
 
-    const userInfo = wx.getStorageSync('userInfo');
+    const userInfo = storage.getStorageSync('userInfo');
     if (userInfo) {
       this.setData({
         pickupPhone: userInfo.phoneNumber || '',
@@ -133,13 +135,13 @@ Page({
 
   onShow() {
     // 处理发票数据
-    const invoiceData = wx.getStorageSync('invoiceData');
+    const invoiceData = storage.getStorageSync('invoiceData');
     if (invoiceData) {
       this.setData({
         invoiceData,
         invoiceDesc: this.getInvoiceDesc(invoiceData),
       });
-      wx.removeStorageSync('invoiceData');
+      storage.removeStorageSync('invoiceData');
     }
   },
 
@@ -147,7 +149,7 @@ Page({
   async initOrderData() {
     try {
       // 统一从 storage 获取结算列表
-      const goodsListInCart = wx.getStorageSync('order.settleList');
+      const goodsListInCart = storage.getStorageSync('order.settleList');
 
       if (!goodsListInCart || goodsListInCart.length === 0) {
         throw new Error('商品列表为空');
@@ -176,7 +178,7 @@ Page({
           price: item.price,
           quantity: item.quantity,
           specInfo: item.specInfo || [],
-          cartId: item._id,
+          ...(item._id ? { cartId: item._id } : {}),
         };
       });
 
@@ -201,19 +203,20 @@ Page({
   // 统一计算订单金额
   computeOrderSummary() {
     const { goodsList } = this.data;
-    const shippingConfig = runtimeConfig.order.shipping || {};
+    const shippingConfig = this.shipping;
     const freeShippingThreshold = Number(shippingConfig.freeShippingThreshold) || 0;
     const defaultFee = Number(shippingConfig.defaultFee) || 0;
 
     // 1. 商品总价 & 总数
     const totalGoodsCount = goodsList.reduce((sum, item) => sum + (item.quantity || 1), 0);
-    const totalSalePrice = goodsList.reduce((sum, item) => {
-      const price = parseFloat(item.price || 0);
-      const quantity = parseInt(item.quantity || 1);
-      return sum + price * quantity;
-    }, 0);
+    const totalSalePrice =
+      goodsList.reduce((sum, item) => {
+        const price = parseFloat(item.price || 0);
+        const quantity = parseInt(item.quantity || 1);
+        return sum + Math.round(price * 100) * quantity;
+      }, 0) / 100;
 
-    // 2. 运费计算 (满99免运费)
+    // 2. 按当前站点的运费规则计算
     let deliveryFee = 0;
     if (this.data.deliveryType === 1) {
       // 只有快递配送才算运费
@@ -246,16 +249,25 @@ Page({
   // 获取用户地址
   async fetchUserAddress() {
     try {
-      const openId = wx.getStorageSync('userInfo')?._openid;
+      const openId = storage.getStorageSync('userInfo')?._openid;
 
       if (!openId) {
         console.warn('用户未登录或未获取到 openId');
-        this.setData({ userAddress: {}, hasSelect: false });
+        this.setData({ userAddress: null, hasSelect: false });
         return;
       }
 
       // 先尝试获取选中的地址
-      let userAddress = wx.getStorageSync('selectedAddress');
+      let userAddress = storage.getStorageSync('selectedAddress');
+      if (userAddress) {
+        try {
+          userAddress = await fetchAddressById(userAddress.id);
+        } catch (error) {
+          if (error.status !== 404) throw error;
+          storage.removeStorageSync('selectedAddress');
+          userAddress = null;
+        }
+      }
 
       // 如果没有选中地址，获取默认地址
       if (!userAddress) {
@@ -283,7 +295,6 @@ Page({
           userAddress: address,
           hasSelect: true,
         });
-        console.log('选中地址:', address);
       })
       .catch(() => {});
 
@@ -379,13 +390,13 @@ Page({
     });
   },
 
-  // 提交订单 (云函数事务版本 - 暂不启用)
-  async handleSubmitOrderCloud() {
+  // 提交订单
+  async handleSubmitOrder() {
     try {
       const { goodsList, userAddress, orderSummary, orderRemark, invoiceData } = this.data;
 
       // 1. 校验
-      if (!userAddress) {
+      if (!userAddress?.id && this.data.deliveryType === 1) {
         Toast({
           context: this,
           selector: '#t-toast',
@@ -401,11 +412,6 @@ Page({
       const { deliveryType, selectedStore, pickupName, pickupPhone } = this.data;
 
       // 校验逻辑
-      if (deliveryType === 1 && !userAddress) {
-        Toast({ context: this, selector: '#t-toast', message: '请选择收货地址' });
-        this.setData({ canSubmit: true });
-        return;
-      }
       if (deliveryType === 2) {
         if (!selectedStore) {
           Toast({ context: this, selector: '#t-toast', message: '请选择自提门店' });
@@ -445,22 +451,20 @@ Page({
         orderSummary,
         orderRemark,
         invoiceData,
-        // status, createTime 等由云函数处理或传递
       };
-      // 3. 调用云函数 createOrder
+      // 3. 提交订单
       const result = await createOrder({
         goodsList,
         orderData,
       });
 
       const orderId = result.orderId;
-      console.log('Cloud order created:', orderId);
 
       wx.hideLoading();
 
       // 4. 唤起支付 (复用现有支付逻辑)
       try {
-        await this.executePay(orderSummary, orderId);
+        await this.executePay(result.orderSummary || orderSummary, orderId);
       } catch (payError) {
         this.handlePayError(payError, orderId);
       }
@@ -473,7 +477,7 @@ Page({
   handlePayError(payError, orderId) {
     wx.hideLoading();
     console.error('支付失败:', payError);
-    let errorMsg = '支付失败';
+    let errorMsg = payError.message || '支付失败';
     if (payError.errMsg === 'requestPayment:fail cancel') {
       errorMsg = '您已取消支付';
     }
@@ -523,7 +527,7 @@ Page({
 
   async executePay(orderSummary, orderId) {
     wx.showLoading({ title: '正在拉起支付...' });
-    // 5.1 获取支付参数 (金额为元，统一换算为分)
+    // 开发版使用后端查单时的应付金额。
     const paymentParams = await getPaymentParams({
       orderId,
       amountYuan: orderSummary.totalPayAmount,
@@ -531,8 +535,8 @@ Page({
 
     wx.hideLoading();
 
-    // 5.2 唤起微信支付
-    await wx.requestPayment({
+    // 5.2 按构建模式处理支付
+    await requestPayment({
       ...paymentParams,
     });
 
@@ -540,14 +544,16 @@ Page({
     Toast({
       context: this,
       selector: '#t-toast',
-      message: '支付成功',
+      message: config.simulatedPayment ? '模拟支付成功' : '支付成功',
       icon: 'check-circle',
     });
 
     // 跳转到支付结果页
     setTimeout(() => {
       wx.redirectTo({
-        url: `/pages/order/pay-result/index?orderId=${orderId}&totalPaid=${orderSummary.totalPayAmount}`,
+        url: `/pages/order/pay-result/index?orderId=${orderId}&totalPaid=${
+          paymentParams.amount || orderSummary.totalPayAmount
+        }`,
       });
     }, 1000);
   },

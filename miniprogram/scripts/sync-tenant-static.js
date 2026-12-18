@@ -3,39 +3,8 @@ const path = require('path');
 
 const miniprogramRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(miniprogramRoot, '..');
-const defaultTenantConfig = require(path.join(repoRoot, 'tenants', 'default', 'tenant.config.js'));
 const tenantName = process.argv[2];
-
-if (!tenantName) {
-  console.error('[sync-tenant-static] missing tenant name, usage: npm run sync:tenant -- <tenant>');
-  process.exit(1);
-}
-
-const tenantConfigPath = path.join(repoRoot, 'tenants', tenantName, 'tenant.config.js');
-if (!fs.existsSync(tenantConfigPath)) {
-  console.error(`[sync-tenant-static] tenant config not found: ${tenantConfigPath}`);
-  process.exit(1);
-}
-
-const tenantOverrideConfig = require(tenantConfigPath);
-
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function deepMerge(base, override) {
-  const result = { ...base };
-  Object.keys(override || {}).forEach((key) => {
-    const baseValue = result[key];
-    const overrideValue = override[key];
-    if (isPlainObject(baseValue) && isPlainObject(overrideValue)) {
-      result[key] = deepMerge(baseValue, overrideValue);
-      return;
-    }
-    result[key] = overrideValue;
-  });
-  return result;
-}
+const runtimeConfig = require('./validate-tenant-config');
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -49,10 +18,13 @@ function writeModule(filePath, value) {
   fs.writeFileSync(filePath, `module.exports = ${JSON.stringify(value, null, 2)};\n`);
 }
 
+const readDemoData = require('./demo-data');
+
 function pickRuntimeConfig(value) {
   return {
+    demoData: value.demoData,
     app: value.app,
-    cloud: value.cloud,
+    api: value.demoData ? undefined : value.api,
     wechat: value.wechat,
     assets: value.assets,
     afterService: value.afterService,
@@ -60,48 +32,31 @@ function pickRuntimeConfig(value) {
     features: value.features,
     invoice: value.invoice,
     logistics: value.logistics,
-    order: value.order,
+    order: value.demoData ? value.order : undefined,
   };
 }
 
-const runtimeConfig = deepMerge(defaultTenantConfig, tenantOverrideConfig);
+if (tenantName === 'local' && runtimeConfig.api.mode === 'development') {
+  runtimeConfig.demoData = readDemoData();
+  runtimeConfig.app.name += ' · 离线体验';
+  runtimeConfig.customerService.showOnlineChat = false;
+  runtimeConfig.customerService.phone = '';
+  runtimeConfig.logistics.companies.forEach((company) => {
+    company.phone = '';
+  });
+}
 
 const appTemplatePath = path.join(miniprogramRoot, 'app.template.json');
 const appOutputPath = path.join(miniprogramRoot, 'app.json');
 const sitemapTemplatePath = path.join(miniprogramRoot, 'sitemap.template.json');
 const sitemapOutputPath = path.join(miniprogramRoot, 'sitemap.json');
 const runtimeConfigOutputPath = path.join(miniprogramRoot, 'config', 'runtime.js');
-const legacyRuntimeConfigPath = path.join(miniprogramRoot, 'config', 'private.js');
 const projectTemplatePath = path.join(repoRoot, 'project.config.template.json');
 const projectOutputPath = path.join(repoRoot, 'project.config.json');
-const unifiedOrderPrivateConfigPath = path.join(
-  repoRoot,
-  'cloudfunctions',
-  'unifiedOrder',
-  'config.private.js'
-);
-const afterServicePrivateConfigPath = path.join(
-  repoRoot,
-  'cloudfunctions',
-  'adminManageAfterService',
-  'config.private.js'
-);
-const generateQrPrivateConfigPath = path.join(
-  repoRoot,
-  'cloudfunctions',
-  'generateQRCode',
-  'config.private.js'
-);
-const createOrderPrivateConfigPath = path.join(
-  repoRoot,
-  'cloudfunctions',
-  'createOrder',
-  'config.private.js'
-);
-
 const appConfig = readJson(appTemplatePath);
 const sitemapConfig = readJson(sitemapTemplatePath);
 const projectConfig = readJson(projectTemplatePath);
+projectConfig.setting.urlCheck = runtimeConfig.api.mode === 'wechat';
 
 const appName = runtimeConfig.app && runtimeConfig.app.name;
 const permissionDesc = runtimeConfig.app && runtimeConfig.app.permissionDesc;
@@ -143,26 +98,7 @@ writeJson(appOutputPath, appConfig);
 writeJson(sitemapOutputPath, sitemapConfig);
 writeJson(projectOutputPath, projectConfig);
 writeModule(runtimeConfigOutputPath, pickRuntimeConfig(runtimeConfig));
-writeModule(unifiedOrderPrivateConfigPath, {
-  payment: {
-    workflowName: (runtimeConfig.payment && runtimeConfig.payment.workflowName) || '',
-  },
-});
-writeModule(afterServicePrivateConfigPath, {
-  payment: {
-    refundWorkflowName: (runtimeConfig.payment && runtimeConfig.payment.refundWorkflowName) || '',
-  },
-});
-writeModule(generateQrPrivateConfigPath, {
-  qrcode: runtimeConfig.qrcode || {},
-});
-writeModule(createOrderPrivateConfigPath, {
-  order: runtimeConfig.order || {},
-});
-if (fs.existsSync(legacyRuntimeConfigPath)) {
-  fs.unlinkSync(legacyRuntimeConfigPath);
-}
-
-console.log(
-  `[sync-tenant-static] synced runtime files for tenant: ${tenantName} (${appName || 'default'})`
+process.stdout.write(
+  `[sync-tenant-static] synced runtime files for tenant: ${tenantName} (${appName || 'default'})` +
+    '\n'
 );

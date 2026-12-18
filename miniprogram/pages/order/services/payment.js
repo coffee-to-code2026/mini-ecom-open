@@ -1,42 +1,12 @@
-function normalizePaymentParams(params) {
-  const normalized = { ...params };
-  if (normalized.packageVal && !normalized.package) {
-    normalized.package = normalized.packageVal;
-  }
-  return normalized;
-}
-
-/**
- * 提交支付 (获取支付参数)
- */
-async function dispatchCommitPay(params) {
-  const { orderId } = params;
-  const userInfo = wx.getStorageSync('userInfo');
-
-  if (!userInfo || !userInfo._openid) {
-    throw new Error('用户未登录，无法支付');
-  }
-
-  console.log('dispatch commit pay:', params);
-
-  const res = await wx.cloud.callFunction({
-    name: 'unifiedOrder',
-    data: {
-      orderId,
-      payerOpenId: userInfo._openid,
-    },
-  });
-
-  console.log('unifiedOrder result:', res);
-
-  if (!res || !res.result || res.result.code !== 0) {
-    throw new Error(res.result?.message || '获取支付参数失败');
-  }
-
-  return res.result.data;
-}
+import { demo, shop } from '../../../services/platform';
+import { config } from '../../../config/index';
+import { yuan } from '../../../services/order/view';
 
 export async function getPaymentParams({ orderId }) {
-  const params = await dispatchCommitPay({ orderId });
-  return normalizePaymentParams(params);
+  if (demo) return (await demo.run('unifiedOrder', { orderId })).data;
+  if (!config.simulatedPayment) throw new Error('微信支付尚未接入');
+  const payment = await (await shop()).payment(orderId);
+  if (!payment.consistent || payment.status !== 'PENDING_PAYMENT')
+    throw new Error('请刷新订单核对支付状态');
+  return { orderId, amount: yuan(payment.totalPayAmountCents) };
 }

@@ -20,7 +20,7 @@ The WeChat Mini Program `mini-ecom-open` will be restructured to strictly follow
 - Move `miniprogram/pages/usercenter/name-edit` -> `miniprogram/pages/user/name-edit`.
 - Move `miniprogram/pages/usercenter/person-info` -> `miniprogram/pages/user/person-info`.
 - Move `miniprogram/utils/areaData.js` -> `miniprogram/pages/user/utils/areaData.js`.
-- Move `miniprogram/services/address/` and `miniprogram/services/usercenter/` -> `miniprogram/pages/user/services/`.
+- Keep `miniprogram/services/address/` and `miniprogram/services/usercenter/` in the main package. The order and user subpackages share the same address picker, and the user center tab shares profile services with the user subpackage.
 
 ### 2.2 Service Layer Descent (服务下沉)
 To resolve the "unused files in main package" code quality error:

@@ -3,7 +3,18 @@ const fs = require('fs');
 const path = require('path');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const textExtensions = new Set(['.js', '.json', '.md', '.sh', '.wxml', '.wxss', '.yaml', '.yml']);
+const textExtensions = new Set([
+  '.js',
+  '.cjs',
+  '.ts',
+  '.json',
+  '.md',
+  '.sh',
+  '.wxml',
+  '.wxss',
+  '.yaml',
+  '.yml',
+]);
 
 const skipPaths = new Set([
   'miniprogram/scripts/check-tenant-boundary.js',
@@ -38,7 +49,9 @@ function shouldScan(file) {
 
 const violations = [];
 
-for (const file of listTrackedFiles()) {
+// 源码压缩包可传入待核对的公开路径。默认及 CI 仍以完整的 Git 跟踪清单为准。
+const files = process.argv.slice(2);
+for (const file of files.length ? files : listTrackedFiles()) {
   if (!shouldScan(file)) continue;
 
   const fullPath = path.join(repoRoot, file);
@@ -60,4 +73,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('[check-tenant-boundary] ok: no tenant/private leakage found');
+process.stdout.write('[check-tenant-boundary] ok: no tenant/private leakage found' + '\n');

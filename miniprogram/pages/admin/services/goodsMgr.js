@@ -1,140 +1,112 @@
-/**
- * Admin Product Management Service
- */
+import { api, demo, shop, imagePath } from '../../../services/platform';
+import { cents, listView } from '../../../services/order/view';
+import { generateId } from '../../../utils/util';
 
-const CLOUD_FUNCTION = 'adminManageGoods';
-
-function log(action, data) {
-  console.log(`[goodsMgr] ${action}`, data);
+function card(row) {
+  return { ...row, _id: row.id, primaryImage: api.imageUrl(row.primaryImage) };
 }
 
 export async function fetchGoodsList({ page = 1, pageSize = 20, keyword = '', categoryId = '' }) {
-  log('fetchGoodsList', { page, pageSize, keyword, categoryId });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'list',
-        payload: { page, pageSize, keyword, categoryId },
-      },
-    });
-    if (res.result.success) {
-      log('fetchGoodsList success', res.result.data);
-      return res.result.data;
-    }
-    throw new Error(res.result.message || 'Fetch list failed');
-  } catch (e) {
-    console.error('[goodsMgr] fetchGoodsList error', e);
-    throw e;
-  }
+  if (demo) return demo.admin('Goods', 'list', { page, pageSize, keyword, categoryId });
+  const result = await (await shop()).goods({ page, pageSize, keyword, category2Id: categoryId });
+  return listView(result, (row) => ({ ...card(row), minSalePrice: row.minSalePriceCents / 100 }));
 }
 
 export async function fetchGoodsBriefMap(ids = []) {
-  const uniqIds = Array.from(new Set((ids || []).filter(Boolean)));
-  if (uniqIds.length === 0) {
-    return {};
-  }
-
-  log('fetchGoodsBriefMap', { count: uniqIds.length });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'briefList',
-        payload: { ids: uniqIds },
-      },
-    });
-    if (res.result.success) {
-      log('fetchGoodsBriefMap success', { count: Object.keys(res.result.data || {}).length });
-      return res.result.data || {};
-    }
-    throw new Error(res.result.message || 'Fetch brief list failed');
-  } catch (e) {
-    console.error('[goodsMgr] fetchGoodsBriefMap error', e);
-    throw e;
-  }
+  const unique = Array.from(new Set(ids.filter(Boolean)));
+  if (!unique.length) return {};
+  if (demo) return demo.admin('Goods', 'briefList', { ids: unique });
+  const rows = await (await shop()).brief(unique);
+  const byId = {};
+  for (const row of rows) byId[row.id] = card(row);
+  return byId;
 }
 
 export async function getGoodsDetail(id) {
-  log('getGoodsDetail', { id });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'detail',
-        payload: { id },
+  if (demo) return demo.admin('Goods', 'detail', { id });
+  const row = await (await shop()).product(id);
+  const skuList = row.skus.map((sku) => ({
+    ...sku,
+    price: sku.priceCents / 100,
+    image: api.imageUrl(sku.image),
+  }));
+  return {
+    ...card(row),
+    images: row.images.map(api.imageUrl),
+    desc: row.desc.map(api.imageUrl),
+    minSalePrice: Math.min(...skuList.map((sku) => sku.price)),
+    maxLinePrice: row.maxLinePriceCents / 100,
+    spuStockQuantity: skuList.reduce((sum, sku) => sum + sku.stock, 0),
+    specList: row.specs,
+    skuList,
+  };
+}
+
+function productBody(data) {
+  const {
+    title,
+    categoryId,
+    images,
+    desc,
+    tags,
+    isPutOnSale,
+    primaryImage,
+    maxLinePrice,
+    specList,
+    skuList,
+  } = data;
+  const specs = specList.map(({ specId, title, values }) => ({
+    specId,
+    title,
+    values: values.map(({ valueId, value }) => ({ valueId, value })),
+  }));
+  let skus;
+  if (specs.length) {
+    skus = skuList.map(({ skuId, price, stock, image, isDefault, specValues }) => ({
+      skuId,
+      priceCents: cents(price),
+      stock: Number(stock),
+      image: imagePath(image || ''),
+      isDefault: Boolean(isDefault),
+      specValues: specValues.map(({ specId, specValueId }) => ({ specId, specValueId })),
+    }));
+  } else {
+    skus = [
+      {
+        skuId: skuList[0]?.skuId || generateId('SKU'),
+        priceCents: cents(data.minSalePrice),
+        stock: Number(data.spuStockQuantity),
+        image: imagePath(skuList[0]?.image || ''),
+        isDefault: true,
+        specValues: [],
       },
-    });
-    if (res.result.success) {
-      log('getGoodsDetail success', res.result.data);
-      return res.result.data;
-    }
-    throw new Error(res.result.message || 'Fetch detail failed');
-  } catch (e) {
-    console.error('[goodsMgr] getGoodsDetail error', e);
-    throw e;
+    ];
   }
+  return {
+    title,
+    categoryId,
+    primaryImage: imagePath(primaryImage),
+    images: images.map(imagePath),
+    desc: desc.map(imagePath),
+    tags,
+    maxLinePriceCents: cents(maxLinePrice || 0),
+    isPutOnSale,
+    specs,
+    skus,
+  };
 }
 
 export async function createGoods(data) {
-  log('createGoods input', data);
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'create',
-        payload: data,
-      },
-    });
-    if (res.result.success) {
-      log('createGoods success', res.result.id);
-      return res.result.id;
-    }
-    throw new Error(res.result.message || 'Create failed');
-  } catch (e) {
-    console.error('[goodsMgr] createGoods error', e);
-    throw e;
-  }
+  if (demo) return (await demo.admin('Goods', 'create', data)).id;
+  return (await (await shop()).addGoods(productBody(data))).id;
 }
 
 export async function updateGoods(id, data) {
-  log('updateGoods input', { id, ...data });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'update',
-        payload: { id, ...data },
-      },
-    });
-    if (res.result.success) {
-      log('updateGoods success', true);
-      return true;
-    }
-    throw new Error(res.result.message || 'Update failed');
-  } catch (e) {
-    console.error('[goodsMgr] updateGoods error', e);
-    throw e;
-  }
+  if (demo) return demo.admin('Goods', 'update', { id, ...data });
+  return (await shop()).updateGoods(id, { ...productBody(data), updatedAt: data.updatedAt });
 }
 
 export async function deleteGoods(id) {
-  log('deleteGoods', { id });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'delete',
-        payload: { id },
-      },
-    });
-    if (res.result.success) {
-      log('deleteGoods success', true);
-      return true;
-    }
-    throw new Error(res.result.message || 'Delete failed');
-  } catch (e) {
-    console.error('[goodsMgr] deleteGoods error', e);
-    throw e;
-  }
+  if (demo) return demo.admin('Goods', 'delete', { id });
+  return (await shop()).deleteGoods(id);
 }

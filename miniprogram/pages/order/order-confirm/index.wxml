@@ -134,8 +134,8 @@
         class="price"
         price="{{orderSummary.totalPayAmount || '0'}}"
       />
-      <view class="submit-btn {{canSubmit ? '' : 'btn-gray'}}" bindtap="handleSubmitOrderCloud">
-        提交订单
+      <view class="submit-btn {{canSubmit ? '' : 'btn-gray'}}" bindtap="handleSubmitOrder">
+        {{offline ? '模拟下单' : '提交订单'}}
       </view>
     </view>
   </view>

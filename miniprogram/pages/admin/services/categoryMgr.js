@@ -1,104 +1,47 @@
-const CLOUD_FUNCTION = 'adminManageCategory';
+import { demo, shop, api, imagePath } from '../../../services/platform';
 
-function log(action, data) {
-  console.log(`[categoryMgr] ${action}`, data);
+async function list(level, category1Id) {
+  if (demo) return (await demo.admin('Category', 'listCategory' + level, { category1Id })).list;
+  const rows = await (await shop()).categories(level, category1Id);
+  return rows.map(({ id, name, thumbnail, parentId }) => ({
+    _id: id,
+    thumbnail: api.imageUrl(thumbnail),
+    ...(level === 1 ? { category1Name: name } : { category2Name: name, category1Id: parentId }),
+  }));
 }
 
-async function callCategory(action, payload = {}) {
-  const res = await wx.cloud.callFunction({
-    name: CLOUD_FUNCTION,
-    data: { action, payload },
-  });
-  if (res.result && res.result.success) {
-    return res.result.data || res.result;
+async function save(level, data) {
+  const { id, thumbnail, category1Id } = data;
+  if (demo) {
+    const result = await demo.admin(
+      'Category',
+      (id ? 'update' : 'create') + 'Category' + level,
+      data
+    );
+    return id || result.id;
   }
-  throw new Error((res.result && res.result.message) || '操作失败');
+  const client = await shop();
+  const body = {
+    name: level === 1 ? data.category1Name : data.category2Name,
+    thumbnail: imagePath(thumbnail || ''),
+  };
+  if (level === 2) body.parentId = category1Id;
+  const row = id
+    ? await client.updateCategory(level, id, body)
+    : await client.addCategory(level, body);
+  return row.id;
 }
 
-export async function fetchCategory1List() {
-  log('fetchCategory1List', {});
-  try {
-    const res = await callCategory('listCategory1');
-    return res.list || [];
-  } catch (err) {
-    console.error('[categoryMgr] fetchCategory1List error', err);
-    throw err;
-  }
+async function remove(level, id) {
+  if (demo) return demo.admin('Category', 'deleteCategory' + level, { id });
+  return (await shop()).deleteCategory(level, id);
 }
 
-export async function fetchCategory2List(category1Id = '') {
-  log('fetchCategory2List', { category1Id });
-  try {
-    const res = await callCategory('listCategory2', { category1Id });
-    return res.list || [];
-  } catch (err) {
-    console.error('[categoryMgr] fetchCategory2List error', err);
-    throw err;
-  }
-}
-
-export async function createCategory1(data) {
-  log('createCategory1', data);
-  try {
-    const res = await callCategory('createCategory1', data);
-    return res.id;
-  } catch (err) {
-    console.error('[categoryMgr] createCategory1 error', err);
-    throw err;
-  }
-}
-
-export async function updateCategory1(data) {
-  log('updateCategory1', data);
-  try {
-    await callCategory('updateCategory1', data);
-    return true;
-  } catch (err) {
-    console.error('[categoryMgr] updateCategory1 error', err);
-    throw err;
-  }
-}
-
-export async function deleteCategory1(id) {
-  log('deleteCategory1', { id });
-  try {
-    await callCategory('deleteCategory1', { id });
-    return true;
-  } catch (err) {
-    console.error('[categoryMgr] deleteCategory1 error', err);
-    throw err;
-  }
-}
-
-export async function createCategory2(data) {
-  log('createCategory2', data);
-  try {
-    const res = await callCategory('createCategory2', data);
-    return res.id;
-  } catch (err) {
-    console.error('[categoryMgr] createCategory2 error', err);
-    throw err;
-  }
-}
-
-export async function updateCategory2(data) {
-  log('updateCategory2', data);
-  try {
-    await callCategory('updateCategory2', data);
-    return true;
-  } catch (err) {
-    console.error('[categoryMgr] updateCategory2 error', err);
-    throw err;
-  }
-}
-
-export async function deleteCategory2(id) {
-  log('deleteCategory2', { id });
-  try {
-    await callCategory('deleteCategory2', { id });
-    return true;
-  } catch (err) {
-    console.error('[categoryMgr] deleteCategory2 error', err);
-    throw err;
-  }
-}
+export const fetchCategory1List = () => list(1);
+export const fetchCategory2List = (category1Id = '') => list(2, category1Id);
+export const createCategory1 = (data) => save(1, data);
+export const createCategory2 = (data) => save(2, data);
+export const updateCategory1 = createCategory1;
+export const updateCategory2 = createCategory2;
+export const deleteCategory1 = (id) => remove(1, id);
+export const deleteCategory2 = (id) => remove(2, id);

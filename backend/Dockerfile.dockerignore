@@ -1,0 +1,9 @@
+**
+!backend/package.json
+!backend/package-lock.json
+!backend/tsconfig.json
+!backend/src/**/*.ts
+!backend/prisma/schema.prisma
+!backend/prisma/migrations/**
+!data/demo/*.mock.json
+!miniprogram/assets/mock/*.png

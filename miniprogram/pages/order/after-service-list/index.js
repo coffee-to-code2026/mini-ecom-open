@@ -90,19 +90,10 @@ Page({
     this.setData({
       pullDownRefreshing: true,
     }); // 下拉刷新时不显示load-more
-    this.refreshList(this.data.curTab)
-      .then(() => {
-        this.setData({
-          pullDownRefreshing: false,
-        });
-        callback && callback();
-      })
-      .catch((err) => {
-        this.setData({
-          pullDownRefreshing: false,
-        });
-        Promise.reject(err);
-      });
+    return this.refreshList(this.data.curTab).finally(() => {
+      this.setData({ pullDownRefreshing: false });
+      if (callback) callback();
+    });
   },
 
   init(status) {
@@ -193,7 +184,7 @@ Page({
       })
       .catch((err) => {
         this.setData({ listLoading: 3 });
-        return Promise.reject(err);
+        wx.showToast({ title: err.message || '售后列表加载失败，请重试', icon: 'none' });
       });
   },
 

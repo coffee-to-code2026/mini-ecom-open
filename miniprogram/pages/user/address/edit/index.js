@@ -1,6 +1,12 @@
-import { fetchAddressById, createAddress, updateAddress } from '../../services/address/address';
+import { storage } from '../../../../services/platform';
+import { config } from '../../../../config/index';
+import {
+  fetchAddressById,
+  createAddress,
+  updateAddress,
+} from '../../../../services/address/address';
 import Toast from 'tdesign-miniprogram/toast/index';
-import { addressEditor } from '../../services/address/channel';
+import { addressEditor } from '../../../../services/address/channel';
 import { areaData } from '../../utils/areaData'; // 从独立的地理数据文件中导入
 
 Page({
@@ -53,6 +59,7 @@ Page({
     addressId: '',
     loading: false,
     submitting: false,
+    offline: config.tourist,
   },
 
   onLoad(options) {
@@ -137,7 +144,7 @@ Page({
 
   // 加载微信地址数据
   loadWXAddressData() {
-    const wxAddressData = wx.getStorageSync('wxAddressData');
+    const wxAddressData = storage.getStorageSync('wxAddressData');
     if (wxAddressData) {
       // 找到标签索引
       const labelIndex = this.data.labels.findIndex(
@@ -159,7 +166,7 @@ Page({
         editingAddress: addressData,
       });
 
-      wx.removeStorageSync('wxAddressData');
+      storage.removeStorageSync('wxAddressData');
     }
   },
 
@@ -167,8 +174,6 @@ Page({
   handleFormInput(e) {
     const { item, type } = e.currentTarget.dataset || {};
     const value = e.detail.value !== undefined ? e.detail.value : e.detail;
-
-    console.log('级联选择器数据:', e.detail); // 调试用
 
     if (item === 'address' && type === '1') {
       // 地区选择器的选择结果
@@ -234,6 +239,14 @@ Page({
 
   // 地址搜索 (WXML 中绑定的 openLocationPicker)
   openLocationPicker() {
+    if (config.tourist) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '游客模式暂不支持地图选点',
+      });
+      return;
+    }
     wx.chooseLocation({
       success: (res) => {
         const { name, address } = res;
@@ -262,6 +275,14 @@ Page({
   // 获取微信地址 (WXML 中绑定的 handleWxAddress)
   // 此方法是 edit/index.wxml 中的 wx-address-import 组件的点击事件
   handleWxAddress() {
+    if (config.tourist) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '游客模式暂不支持导入微信地址',
+      });
+      return;
+    }
     wx.chooseAddress({
       success: (res) => {
         if (res.errMsg.indexOf('ok') === -1) return;
@@ -476,7 +497,6 @@ Page({
 
     // 手机号格式验证
     if (!/^1[3-9]\d{9}$/.test(editingAddress.phone)) {
-      console.warn('手机号格式不正确:', editingAddress.phone, editingAddress.phone.length);
       Toast({
         context: this,
         selector: '#t-toast',
@@ -523,11 +543,7 @@ Page({
       editingAddress.detailAddress
     );
 
-    console.log('updateSubmitStatus:', requiredFieldsValid, hasChanges, isEdit);
-
     // 编辑模式下检查是否有字段被修改
-    let hasChanges = false;
-
     if (isEdit) {
       // 比较原始数据和当前数据是否有变化
       const originalData = {
@@ -552,37 +568,16 @@ Page({
         isDefault: editingAddress.isDefault,
       };
 
-      console.log('原始数据:', originalData);
-      console.log('当前数据:', currentData);
-
       // 检查任意字段是否有变化
-      hasChanges = JSON.stringify(originalData) !== JSON.stringify(currentData);
+      const hasChanges = JSON.stringify(originalData) !== JSON.stringify(currentData);
 
       // 在编辑模式下，如果必填字段都有值并且有任何变化，则启用提交按钮
       this.setData({
-        submitActive: requiredFieldsValid && hasChanges,
-      });
-
-      console.log('编辑状态检查:', {
-        requiredFieldsValid,
-        hasChanges,
         submitActive: requiredFieldsValid && hasChanges,
       });
     } else {
       // 新建模式下，只要必填字段都有值就启用提交按钮
       this.setData({ submitActive: requiredFieldsValid });
     }
-  },
-
-  // 级联选择器选择事件
-  handleCascaderSelect(e) {
-    console.log('级联选择器选择数据:', e.detail);
-  },
-
-  // 页面准备好时输出调试信息
-  onReady() {
-    console.log('区域数据:', this.data.areaData);
-    console.log('当前表单数据:', this.data.originalAddress);
-    console.log('当前地址状态:', this.data.editingAddress);
   },
 });

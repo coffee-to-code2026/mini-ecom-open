@@ -1,9 +1,9 @@
-/** 获取商品评论 */
+import { api, demo, catalog } from '../../../../services/platform';
 /** 获取商品评论 */
 export async function fetchComments(params) {
   const { spuId, page = 1, pageSize = 10, queryType = 'all' } = params;
-  console.log('Fetching comments params:', params);
-  const app = getApp();
+  if (api) return catalog.comments(await api.comments(spuId, { page, pageSize, queryType }));
+  const app = demo;
 
   const where = {
     spuId: { $eq: `${spuId}` },
@@ -21,22 +21,15 @@ export async function fetchComments(params) {
       where.commentScore = { $lte: 2 };
       break;
     case 'image': // 有图
-      // 假设 SDK 支持这种查询，或者需要根据实际数据结构调整
       // 数据结构: commentResources: [{ type: 'image', src: '...' }]
-      // JSON 数组查询可能复杂，这里尝试用 $where 或 SDK 支持的数组查询
-      // 如果不支持复杂查询，可能需要 fallback 或者依赖后端聚合
-      // 简单尝试: commentResources 存在且长度 > 0
-      // CloudBase NoSQL 通常支持 'commentResources.0': { $exists: true }
       where.commentResources = { $nempty: true };
       break;
     default:
       break;
   }
 
-  console.log('[fetchComments] build query where:', where);
-
   try {
-    const res = await app.cloudModels.comments.list({
+    const res = await app.models.comments.list({
       filter: { where },
       pageSize,
       pageNumber: page,
@@ -46,7 +39,6 @@ export async function fetchComments(params) {
 
     const records = res?.data?.records || [];
     const total = res?.data?.total || 0;
-    console.log(`[fetchComments] success, fetched ${records.length} records, total: ${total}`);
 
     return {
       commentList: records.map((item) => ({

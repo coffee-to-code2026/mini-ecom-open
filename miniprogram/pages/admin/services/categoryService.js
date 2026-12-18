@@ -1,56 +1,11 @@
-/**
- * 分类服务
- * 获取一级和二级分类数据
- */
+import { fetchCategory1List, fetchCategory2List } from './categoryMgr';
 
-/**
- * 获取所有分类（一级和二级）
- * @returns {Promise<{category1List: Array, category2List: Array}>}
- */
 export async function fetchAllCategories() {
-  const app = getApp();
-
-  try {
-    // 并行获取一级和二级分类
-    const [res1, res2] = await Promise.all([
-      app.cloudModels.category1.list({
-        filter: { where: {} },
-        pageSize: 100,
-      }),
-      app.cloudModels.category2.list({
-        filter: { where: {} },
-        pageSize: 500,
-      }),
-    ]);
-
-    const rawCategory1List = (res1 && res1.data && res1.data.records) || [];
-    const rawCategory2List = (res2 && res2.data && res2.data.records) || [];
-
-    // 映射为 TDesign Picker 需要的格式 (label 字段用于显示)
-    const category1List = rawCategory1List.map((c) => ({
-      ...c,
-      label: c.category1Name,
-      value: c._id,
-    }));
-
-    const category2List = rawCategory2List.map((c) => ({
-      ...c,
-      label: c.category2Name,
-      value: c._id,
-    }));
-
-    console.log(
-      '[fetchAllCategories] category1:',
-      category1List.length,
-      'category2:',
-      category2List.length
-    );
-
-    return { category1List, category2List };
-  } catch (err) {
-    console.error('[fetchAllCategories] Error:', err);
-    throw err;
-  }
+  const [first, second] = await Promise.all([fetchCategory1List(), fetchCategory2List()]);
+  return {
+    category1List: first.map((c) => ({ ...c, label: c.category1Name, value: c._id })),
+    category2List: second.map((c) => ({ ...c, label: c.category2Name, value: c._id })),
+  };
 }
 
 export function getCategory1IdValue(category1Id) {

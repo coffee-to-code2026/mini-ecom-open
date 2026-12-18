@@ -1,3 +1,4 @@
+import { storage } from '../../../../services/platform';
 import Toast from 'tdesign-miniprogram/toast/index';
 import { addCart } from '../../../../services/cart/cart';
 import { confirmReceipt } from '../../services/orderDetail';
@@ -178,7 +179,7 @@ Component({
       wx.showLoading({ title: '加入购物车...' });
 
       try {
-        const userInfo = wx.getStorageSync('userInfo');
+        const userInfo = storage.getStorageSync('userInfo');
         const openId = userInfo && userInfo._openid;
 
         if (!openId) {
@@ -283,7 +284,7 @@ Component({
 
     /** 添加订单评论 */
     onAddComment(order) {
-      wx.setStorageSync('currentEvaluateOrder', order);
+      storage.setStorageSync('currentEvaluateOrder', order);
       wx.navigateTo({
         url: '/pages/goods/comments/create/index',
       });

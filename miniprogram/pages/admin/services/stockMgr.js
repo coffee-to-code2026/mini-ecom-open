@@ -1,16 +1,5 @@
-const CLOUD_FUNCTION = 'adminManageStock';
-
-function log(action, data) {
-  console.log(`[stockMgr] ${action}`, data);
-}
-
-function logResult(action, res) {
-  console.log(`[stockMgr] ${action}:result`, res && res.result ? res.result : res);
-}
-
-function logError(action, err) {
-  console.error(`[stockMgr] ${action}:error`, err);
-}
+import { demo, shop } from '../../../services/platform';
+import { listView } from '../../../services/order/view';
 
 export async function fetchStockList({
   page = 1,
@@ -19,43 +8,20 @@ export async function fetchStockList({
   category1Id = '',
   category2Id = '',
 }) {
-  log('list', { page, pageSize, keyword, category1Id, category2Id });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'list',
-        payload: { page, pageSize, keyword, category1Id, category2Id },
-      },
-    });
-    logResult('list', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || '加载失败');
-  } catch (err) {
-    logError('list', err);
-    throw err;
-  }
+  const query = { page, pageSize, keyword, category1Id, category2Id };
+  if (demo) return demo.admin('Stock', 'list', query);
+  const result = await (await shop()).stock(query);
+  return listView(result, (row) => ({
+    ...row,
+    _id: row.id,
+    skuList: row.skus.map((sku) => ({
+      ...sku,
+      specText: sku.specInfo.map((v) => v.specValue).join(' / ') || '默认规格',
+    })),
+  }));
 }
 
 export async function addSkuStock({ skuId, amount }) {
-  log('addStock', { skuId, amount });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'addStock',
-        payload: { skuId, amount },
-      },
-    });
-    logResult('addStock', res);
-    if (res.result && res.result.success) {
-      return true;
-    }
-    throw new Error((res.result && res.result.message) || '更新失败');
-  } catch (err) {
-    logError('addStock', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Stock', 'addStock', { skuId, amount });
+  return (await shop()).addStock(skuId, amount);
 }

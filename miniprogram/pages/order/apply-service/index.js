@@ -1,3 +1,4 @@
+import { config } from '../../../config/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import { priceFormat } from '../../../utils/util';
 import { ServiceType, ServiceReceiptStatus } from '../../../services/order/orderConfig';
@@ -12,6 +13,7 @@ import {
 Page({
   query: {},
   data: {
+    allowVideo: config.useMock,
     uploading: false, // 凭证上传状态
     canApplyReturn: true, // 是否可退货
     goodsList: [],
@@ -58,15 +60,30 @@ Page({
       return sum + price * quantity;
     }, 0);
 
-    const amountMax = totalAmount;
+    const full =
+      this.data.beforeShipping &&
+      selectedGoods.length === this.data.goodsList.length &&
+      selectedGoods.every((item) => Number(item.refundQuantity) === Number(item.quantity));
+    const subtotal = Math.round(totalAmount * 100) / 100;
+    const amountMax = full
+      ? this.data.paid
+      : this.data.beforeShipping
+      ? Math.min(subtotal, Math.round(this.data.paid * 100 - 1) / 100)
+      : subtotal;
     let amountCurrent = this.data.formData.amount.current;
-    if (!amountCurrent || amountCurrent > amountMax) {
+    if (
+      full ||
+      !amountCurrent ||
+      amountCurrent === this.data.formData.amount.max ||
+      amountCurrent > amountMax
+    ) {
       amountCurrent = amountMax;
     }
     if (amountCurrent < 0 || Number.isNaN(amountCurrent)) amountCurrent = 0;
 
     this.setData(
       {
+        fullCancellation: full,
         'formData.amount.max': amountMax,
         'formData.amount.current': amountCurrent,
         'formData.amount.temp': priceFormat(amountCurrent),
@@ -181,6 +198,9 @@ Page({
       this.setData(
         {
           goodsList: finalList,
+          beforeShipping: res.data.beforeShipping,
+          paid: res.data.paid,
+          canApplyReturn: this.data.canApplyReturn && !res.data.beforeShipping,
         },
         () => this.recalcTotals()
       );
@@ -292,6 +312,7 @@ Page({
 
   // 金额点击（弹出输入框）
   handleAmountTap() {
+    if (this.data.fullCancellation) return;
     this.setData({
       inputDialogVisible: true,
       'formData.amount.focus': true,
@@ -301,7 +322,6 @@ Page({
 
   // 金额输入
   handleAmountInput(e) {
-    console.log('[handleAmountInput] Val:', e.detail.value);
     this.setData({ 'formData.amount.temp': e.detail.value });
   },
 
@@ -317,7 +337,6 @@ Page({
     if (isNaN(currentYuan) || currentYuan < 0) currentYuan = 0;
 
     const maxYuan = this.data.formData.amount.max;
-    console.log('[handleAmountBlur] Val:', val, 'MaxYuan:', maxYuan, 'CurrentYuan:', currentYuan);
 
     if (currentYuan > maxYuan) {
       console.warn('[handleAmountBlur] Exceeds max, resetting to max');

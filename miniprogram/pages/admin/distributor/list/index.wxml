@@ -21,7 +21,7 @@
         <view class="card-name">{{item.nickName || '未命名用户'}}</view>
         <view class="card-status">{{item.statusDesc}}</view>
       </view>
-      <view class="card-row">OpenID：{{item._openid}}</view>
+      <view class="card-row">用户 ID：{{item._openid}}</view>
       <view class="card-row" wx:if="{{item.phoneNumber}}">手机号：{{item.phoneNumber}}</view>
       <view class="card-row">申请时间：{{item.applyAtText}}</view>
       <view class="card-row" wx:if="{{item.rejectReason}}">拒绝原因：{{item.rejectReason}}</view>
@@ -31,10 +31,10 @@
           size="small"
           theme="primary"
           bind:tap="handleApprove"
-          data-openid="{{item._openid}}"
+          data-openid="{{item._openid}}" data-application="{{item.applicationId}}"
           >通过</t-button
         >
-        <t-button size="small" theme="danger" bind:tap="openReject" data-openid="{{item._openid}}"
+        <t-button size="small" theme="danger" bind:tap="openReject" data-openid="{{item._openid}}" data-application="{{item.applicationId}}"
           >拒绝</t-button
         >
       </view>

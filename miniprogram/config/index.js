@@ -11,8 +11,10 @@ try {
 export { runtimeConfig };
 
 export const config = {
-  /** 是否使用mock代替api返回 */
-  useMock: false,
+  tourist: runtimeConfig.wechat.appId === 'touristappid',
+  useMock: Boolean(runtimeConfig.demoData),
+  development: runtimeConfig.api?.mode === 'development',
+  simulatedPayment: Boolean(runtimeConfig.demoData) || runtimeConfig.api?.mode === 'development',
 };
 
 export const cdnBase = runtimeConfig.assets.cdnBase;

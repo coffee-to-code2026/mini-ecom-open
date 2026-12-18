@@ -6,6 +6,9 @@
     <t-cell-group>
       <t-cell title="订单号" note="{{order.orderNo || '-'}}" bordered="{{false}}" />
       <t-cell title="订单状态" note="{{order.statusDesc || '-'}}" bordered="{{false}}" />
+      <t-cell wx:for="{{order.goodsList}}" wx:key="skuId" title="{{item.title}} {{item.specs}}" note="×{{item.quantity}}" />
+      <t-cell wx:if="{{order.userAddress}}" title="{{order.userAddress.name}} {{order.userAddress.phone}}" description="{{order.userAddress.fullAddress}}" />
+      <t-cell wx:if="{{order.pickupStore}}" title="{{order.pickupStore.storeName}}" description="{{order.pickupStore.pickupName}} {{order.pickupStore.pickupPhone}}" />
       <t-cell title="配送方式" note="{{deliveryTypeText}}" bordered="{{false}}" />
       <t-cell
         wx:if="{{operatorText}}"

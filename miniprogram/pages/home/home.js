@@ -1,3 +1,5 @@
+import { storage } from '../../services/platform';
+import { config } from '../../config/index';
 import { fetchHome } from '../../services/home/home';
 import { fetchGoodsListBySpuIds } from '../../services/good/fetchGoods';
 import Toast from 'tdesign-miniprogram/toast/index';
@@ -41,6 +43,7 @@ Page({
 
   onShow() {
     this.getTabBar().init();
+    if (this.data.tabList.length) this.fetchHomePageData();
   },
 
   onLoad() {
@@ -63,28 +66,38 @@ Page({
     that.setData({ pageLoading: true });
 
     try {
-      const { swiper, tabList } = await fetchHome();
+      const { swiper, tabList, searchPlaceholder } = await fetchHome();
 
-      const defaultTabIndex = tabList && tabList.length > 0 ? 0 : 0;
+      const defaultTabIndex = 0;
       that.privateData.tabPageIndexMap = { [defaultTabIndex]: 1 };
 
       that.setData({
         tabList: tabList || [],
+        searchPlaceholder,
         swiperList: swiper || [],
         imgSrcs: (swiper || []).map((item) => (item && item.image) || ''),
         pageLoading: false,
         selectedTabIndex: defaultTabIndex,
       });
 
-      that.fetchGoodsList(true);
+      await that.fetchGoodsList(true);
+      if (config.useMock && that.data.goodsList.length) {
+        wx.setNavigationBarTitle({ title: '极简电商 · 离线体验' });
+      }
     } catch (err) {
       console.error('loadHomePage error:', err);
       that.setData({ pageLoading: false });
+      wx.showToast({ title: '首页加载失败，请下拉重试', icon: 'none' });
     }
   },
 
+  searchGoods(e) {
+    wx.navigateTo({
+      url: '/pages/goods/list/index?keyword=' + encodeURIComponent(e.detail.value.trim()),
+    });
+  },
+
   handleTabChange(e) {
-    console.log('Tab changed:', e.detail);
     const tabIndex = e.detail && e.detail.value !== undefined ? Number(e.detail.value) : 0;
 
     if (this.data.selectedTabIndex === tabIndex) {
@@ -114,6 +127,8 @@ Page({
     const pageSize = this.goodListPagination.pageSize;
     const tabIndex = Number(this.data.selectedTabIndex) || 0;
     const tab = (this.data.tabList || [])[tabIndex];
+    this.loadSequence = (this.loadSequence || 0) + 1;
+    const sequence = this.loadSequence;
     const spuIds = tab && Array.isArray(tab.spuIds) ? tab.spuIds : [];
 
     // 获取当前 Tab 的页码
@@ -132,6 +147,7 @@ Page({
     }
     try {
       const { nextList, isLastPage } = await fetchGoodsListBySpuIds(spuIds, pageIndex, pageSize);
+      if (this.loadSequence !== sequence) return;
       that.setData({
         goodsList: fresh ? nextList : that.data.goodsList.concat(nextList),
         goodsListLoadStatus: isLastPage ? GoodsListLoadStatus.NO_MORE : GoodsListLoadStatus.NONE,
@@ -139,6 +155,7 @@ Page({
       // 只有在不是fresh时才自增页码
       that.privateData.tabPageIndexMap[tabIndex] = fresh ? 2 : pageIndex + 1;
     } catch (err) {
+      if (this.loadSequence !== sequence) return;
       console.error('Error loading goods list:', err);
       that.setData({ goodsListLoadStatus: GoodsListLoadStatus.ERROR });
     }
@@ -181,7 +198,7 @@ Page({
       return;
     }
 
-    const userInfo = wx.getStorageSync('userInfo');
+    const userInfo = storage.getStorageSync('userInfo');
     if (userInfo && userInfo._openid) {
       // 场景一：用户已登录，直接执行加购
       await this.performAddToCart(userInfo._openid, goods);
@@ -212,7 +229,7 @@ Page({
     try {
       const userData = await dispatchLogin();
       if (userData) {
-        wx.setStorageSync('userInfo', userData);
+        storage.setStorageSync('userInfo', userData);
         wx.hideLoading();
         // 登录成功后，立即执行添加购物车的核心逻辑
         await this.performAddToCart(userData._openid, goods);
@@ -277,6 +294,14 @@ Page({
     const item = (this.data.swiperList || [])[idx];
     const linkType = (item && item.linkType) || 'spu';
     if (linkType === 'poi') {
+      if (config.useMock) {
+        Toast({
+          context: this,
+          selector: '#t-toast',
+          message: '离线体验暂不支持打开地图',
+        });
+        return;
+      }
       const poi = item && item.poi;
       const lat = poi ? Number(poi.latitude) : NaN;
       const lng = poi ? Number(poi.longitude) : NaN;

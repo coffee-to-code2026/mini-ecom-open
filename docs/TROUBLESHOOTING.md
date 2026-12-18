@@ -14,54 +14,29 @@
 
 ### 真机预览样式异常 / 图片加载不出
 
-- 检查 `tenants/<brand>/tenant.config.js` 中的 CDN / 图床域名是否已加入小程序后台"服务器域名"。
-- 检查 `wx.cloud.init` 是否成功（控制台搜 "cloudbase"）。
+- 本机开发构建访问 http://127.0.0.1:3100。真机使用可达的 API 站点，商户检查 HTTPS 和小程序后台合法域名。核对项目私有设置中的域名校验是否覆盖生成配置。
+- 先打开[示例图片](http://127.0.0.1:3100/assets/mock/goods-coldbrew.png)。公开图片使用站点根路径，售后图片需登录后通过受保护接口读取。
 
-## 登录 / 鉴权
+### `IDE service port disabled`
 
-### `登录失败 / openId 为空`
+开发者工具的 CLI 需要“设置 → 安全设置 → 服务端口”。手动编译可在工具内导入仓库根目录，执行“工具 → 构建 npm”。
 
-1. `tenant.config.js` 的 `cloudbase.envId` 是否正确？
-2. 小程序后台是否开通了云开发？
-3. `cloudfunctions/login` 是否已部署？复跑 `./uploadCloudFunction.sh login`。
+## 登录与接口
 
-### 管理端 `权限不足 (403)`
+- `NETWORK_ERROR` 时检查[本机 API](http://127.0.0.1:3100/docs)、数据库进程与生成的 `api.origin`。恢复服务后重新操作。若页面显示“离线体验”，重新同步 default 并编译。
+- `IDENTITY_MISMATCH` 时对照客户端 `api.tenant` 和服务端 `TENANT_ID`。开发配置默认均为 local。401 会更新会话，写入失败后请核对最新状态再操作。
+- 管理端返回 403 时确认在“我的 → 切换开发账号”选择了 manager。409 时按服务端提示刷新商品、库存或订单。
+- 商品列表为空时检查[商品接口](http://127.0.0.1:3100/api/v1/goods)、上架状态和库存。新开发库按[首次准备](../backend/README.md#首次准备)迁移和导入演示数据。
 
-- `users` 集合中，对应 openId 的 `role` 字段需为 `admin` 或 `superAdmin`。
-- 进 CloudBase 控制台手动改一下，或用 [docs/CLOUDBASE_SETUP.md](./CLOUDBASE_SETUP.md) 的初始化脚本。
+## 订单与支付
 
-## 订单 / 支付
-
-### 微信支付下单失败 `workflow not found`
-
-- `tenant.config.js` 的 `payment.workflowName` 与 CloudBase 控制台已发布的工作流名严格一致（含大小写）。
-- 工作流尚未发布或被改名。
-
-### 支付回调没触发
-
-- 检查 `cloudfunctions/paymentCallback` 是否部署且配置了正确的 HTTP 触发器。
-- CloudBase 控制台 → 函数日志查看入参。
-
-### 订单超时未自动取消
-
-- `cancelOrderTimer` 云函数定时触发器是否启用？默认 cron `0 */10 * * * *`（每 10 分钟）。
-
-## 数据 / 接口
-
-### 商品列表为空
-
-- `goods` 集合是否已写入数据？参考 [DATA_MODELS.md](../DATA_MODELS.md) 的 schema。
-- 商品 `status` 字段是否为 `on_sale`？前端默认只查上架商品。
-
-### `Error: permission denied` 读集合
-
-- CloudBase 安全规则没放行。最小集合权限：`true` 或 `auth.openid != null`，按业务收紧。
+开发账号使用模拟支付。若取消或网络中断，先查询订单。待支付订单可重新付款，已付订单可申请售后。API 运行期间每分钟巡检一次，待支付严格超过 1 小时自动关单，待收货严格超过 10 天自动收货，售后处理中暂停收货。
 
 ## CI / 提交
 
 ### `npm run check` 在本机过，CI 失败
 
-- Node 版本不一致。本仓固定 Node 18（见 `.nvmrc` 与 `engines`）。`nvm use` 后再试。
+- Node 版本不一致。小程序 CI 使用 Node 18，后端本机开发使用 Node 24。
 - 没提交 `package-lock.json`。
 
 ### husky 拒绝提交：`检测到租户私有目录被加入提交`

@@ -10,12 +10,13 @@ Page({
         list: result,
       });
     } catch (error) {
-      console.error('err:', error);
+      wx.showToast({ title: error.message || '分类加载失败', icon: 'none' });
     }
   },
 
   onShow() {
     this.getTabBar().init();
+    this.loadCategoryList();
   },
 
   handleCategoryChange(e) {
@@ -26,9 +27,5 @@ Page({
     wx.navigateTo({
       url: `/pages/goods/list/index?categoryId=${categoryId}&categoryName=${categoryName}`,
     });
-  },
-
-  onLoad() {
-    this.loadCategoryList(true);
   },
 });

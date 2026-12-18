@@ -3,13 +3,14 @@
     "pages/home/home",
     "pages/category/index",
     "pages/cart/index",
-    "pages/usercenter/index",
-    "pages/usercenter/person-info/index",
-    "pages/usercenter/address/list/index",
-    "pages/usercenter/address/edit/index",
-    "pages/usercenter/name-edit/index"
+    "pages/usercenter/index"
   ],
   "subpackages": [
+    {
+      "root": "pages/user",
+      "name": "user",
+      "pages": ["address/list/index", "address/edit/index", "name-edit/index", "person-info/index"]
+    },
     {
       "root": "pages/goods",
       "name": "goods",

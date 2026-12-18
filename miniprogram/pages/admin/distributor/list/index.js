@@ -134,7 +134,7 @@ Page({
         if (!res.confirm) return;
         try {
           this.setData({ actionLoading: true });
-          await approveDistributor(openid);
+          await approveDistributor(openid, e.currentTarget.dataset.application);
           Toast({ context: this, selector: '#t-toast', message: '已通过' });
           this.init();
         } catch (err) {
@@ -149,7 +149,12 @@ Page({
   openReject(e) {
     const openid = e.currentTarget.dataset.openid;
     if (!openid) return;
-    this.setData({ rejectVisible: true, rejectOpenid: openid, rejectReason: '' });
+    this.setData({
+      rejectVisible: true,
+      rejectOpenid: openid,
+      rejectApplication: e.currentTarget.dataset.application,
+      rejectReason: '',
+    });
   },
 
   closeReject() {
@@ -174,7 +179,11 @@ Page({
     if (!rejectOpenid || actionLoading) return;
     try {
       this.setData({ actionLoading: true });
-      await rejectDistributor(rejectOpenid, rejectReason || '审核拒绝');
+      await rejectDistributor(
+        rejectOpenid,
+        rejectReason || '审核拒绝',
+        this.data.rejectApplication
+      );
       Toast({ context: this, selector: '#t-toast', message: '已拒绝' });
       this.closeReject();
       this.init();

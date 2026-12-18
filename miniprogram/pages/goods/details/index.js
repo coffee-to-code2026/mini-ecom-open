@@ -1,3 +1,5 @@
+import { storage } from '../../../services/platform';
+import { config } from '../../../config/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import { fetchGood } from '../services/fetchGood';
 import {
@@ -51,9 +53,13 @@ Page({
     maxLinePrice: 0,
     spuId: '',
     soldNum: 0,
+    offline: config.useMock,
   },
 
   onLoad(query) {
+    if (config.useMock && wx.hideShareMenu) {
+      wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+    }
     const { spuId } = query;
     this.setData({ spuId });
     this.fetchGoodsDetails(spuId);
@@ -67,6 +73,14 @@ Page({
   },
 
   onShareAppMessage() {
+    if (config.useMock) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '离线体验暂不支持分享商品',
+      });
+      return {};
+    }
     const { selectedAttrStr, details, spuId } = this.data;
     let shareSubTitle = '';
     if (selectedAttrStr.indexOf('件') > -1) {
@@ -227,7 +241,7 @@ Page({
   async handleAddToCartConfirm() {
     if (!this.validateSelection()) return;
 
-    const userInfo = wx.getStorageSync('userInfo');
+    const userInfo = storage.getStorageSync('userInfo');
     if (userInfo && userInfo._openid) {
       // 已登录，直接执行添加购物车的核心逻辑
       await this._performAddToCart(userInfo._openid);
@@ -256,7 +270,7 @@ Page({
     try {
       const userData = await dispatchLogin();
       if (userData) {
-        wx.setStorageSync('userInfo', userData);
+        storage.setStorageSync('userInfo', userData);
         wx.hideLoading();
         // 登录成功后，立即执行添加购物车的核心逻辑
         await this._performAddToCart(userData._openid);
@@ -357,7 +371,7 @@ Page({
       thumb: details.primaryImage,
     };
     // 统一使用 Storage 传递结算数据，避免 URL 长度限制
-    wx.setStorageSync('order.settleList', [query]);
+    storage.setStorageSync('order.settleList', [query]);
 
     wx.navigateTo({
       url: `/pages/order/order-confirm/index?type=buyNow`,
@@ -366,37 +380,43 @@ Page({
 
   // 数据获取
   fetchGoodsDetails(spuId) {
-    fetchGood(spuId).then((details) => {
-      const {
-        skuList,
-        primaryImage,
-        isPutOnSale,
-        minSalePrice,
-        maxSalePrice,
-        maxLinePrice,
-        soldNum,
-      } = details;
+    return fetchGood(spuId)
+      .then((details) => {
+        const {
+          skuList,
+          primaryImage,
+          isPutOnSale,
+          minSalePrice,
+          maxSalePrice,
+          maxLinePrice,
+          soldNum,
+        } = details;
 
-      const skuArray = skuList.map((item) => ({
-        skuId: item.skuId,
-        price: item.price,
-        quantity: item.stockInfo ? item.stockInfo.stockQuantity : 0,
-        specInfo: item.specInfo,
-        skuImage: item.skuImage,
-      }));
+        const skuArray = skuList.map((item) => ({
+          skuId: item.skuId,
+          price: item.price,
+          quantity: item.stockInfo ? item.stockInfo.stockQuantity : 0,
+          specInfo: item.specInfo,
+          skuImage: item.skuImage,
+        }));
 
-      this.setData({
-        details,
-        isStock: details.spuStockQuantity > 0,
-        maxSalePrice: Number(maxSalePrice) || 0,
-        maxLinePrice: Number(maxLinePrice) || 0,
-        minSalePrice: Number(minSalePrice) || 0,
-        skuArray,
-        primaryImage,
-        soldout: isPutOnSale === 0, // 0表示已下架
-        soldNum,
-      });
-    });
+        this.setData({
+          details,
+          isStock: details.spuStockQuantity > 0,
+          maxSalePrice: Number(maxSalePrice) || 0,
+          maxLinePrice: Number(maxLinePrice) || 0,
+          minSalePrice: Number(minSalePrice) || 0,
+          skuArray,
+          primaryImage,
+          soldout: isPutOnSale === 0, // 0表示已下架
+          soldNum,
+        });
+        if (!details.specList.length && skuArray.length === 1) {
+          this.handleSpecSelect({ detail: { selectedSku: {}, isAllSelectedSku: true } });
+          this.setData({ selectedAttrStr: ' 件，默认规格' });
+        }
+      })
+      .catch((error) => wx.showToast({ title: error.message || '商品加载失败', icon: 'none' }));
   },
 
   async fetchCommentsList(spuId) {
@@ -414,7 +434,7 @@ Page({
         })),
       });
     } catch (error) {
-      console.error('comments error:', error);
+      wx.showToast({ title: error.message || '评价加载失败', icon: 'none' });
     }
   },
 

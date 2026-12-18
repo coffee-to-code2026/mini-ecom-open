@@ -1,4 +1,5 @@
 <view class="goods-list-container">
+  <t-input value="{{keyword}}" placeholder="搜索商品" confirm-type="search" bind:enter="searchGoods" />
   <!-- 过滤栏 -->
   <view class="filter-bar">
     <view
@@ -40,7 +41,7 @@
       <view class="price-ipts-wrap">
         <t-input
           align="center"
-          type="number"
+          type="digit"
           t-class="price-ipt"
           placeholder="最低价"
           value="{{minVal}}"
@@ -49,7 +50,7 @@
         <view class="price-divided">-</view>
         <t-input
           align="center"
-          type="number"
+          type="digit"
           t-class="price-ipt"
           placeholder="最高价"
           value="{{maxVal}}"
@@ -98,7 +99,8 @@
 
   <!-- 加载更多 -->
   <load-more
-    wx:if="{{goodsList.length > 0}}"
+    wx:if="{{goodsList.length > 0 || loadMoreStatus === 3}}"
+    bindretry="handleRetry"
     status="{{loadMoreStatus}}"
     no-more-text="没有更多了"
   />

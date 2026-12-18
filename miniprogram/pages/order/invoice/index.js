@@ -1,3 +1,4 @@
+import { storage } from '../../../services/platform';
 /* eslint-disable no-nested-ternary */
 import Dialog from 'tdesign-miniprogram/dialog/index';
 import { INVOICE_TYPES, TITLE_TYPES, CONTENT_TYPES } from '../services/invoiceConstants';
@@ -109,7 +110,7 @@ Page({
     };
 
     // Saved to storage and return
-    wx.setStorageSync('invoiceData', data);
+    storage.setStorageSync('invoiceData', data);
     wx.navigateBack({ delta: 1 });
   },
   checkSure() {

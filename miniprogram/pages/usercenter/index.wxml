@@ -45,6 +45,12 @@
   </block>
 </view>
 <view class="content-wrapper">
+  <view wx:if="{{account}}" class="cell-box">
+    <t-cell-group>
+      <t-cell title="切换开发账号" note="{{account}}" arrow bind:click="switchAccount" />
+      <t-cell wx:if="{{tenantFeatures.distributor}}" title="设置推荐人" arrow bind:click="editReferrer" />
+    </t-cell-group>
+  </view>
   <view class="order-group-wrapper">
     <t-order-group
       orderTagInfos="{{orderTagInfos}}"
@@ -88,21 +94,7 @@
   </view>
 </view>
 
-<page-container
-  wx:if="{{tenantFeatures.distributor}}"
-  show="{{showQRCode}}"
-  position="center"
-  bind:clickoverlay="handleCloseQRCode"
-  custom-style="background-color: transparent; display: flex; align-items: center; justify-content: center;"
->
-  <view class="qr-code-popup">
-    <view class="qr-code-title">我的二维码</view>
-    <image class="qr-code-image" src="{{myQRCodeUrl}}" mode="widthFix" wx:if="{{myQRCodeUrl}}" />
-    <view class="qr-code-loading" wx:else>生成中...</view>
-    <view class="qr-code-desc">扫一扫上面的二维码图案，进入小程序</view>
-    <view class="qr-code-close" bind:tap="handleCloseQRCode">关闭</view>
-  </view>
-</page-container>
+
 
 <view class="footer__version" wx:if="{{versionNo !== ''}}">当前版本 {{versionNo}}</view>
 <t-popup

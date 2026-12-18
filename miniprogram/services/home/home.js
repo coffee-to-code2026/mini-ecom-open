@@ -1,9 +1,11 @@
+import { api, demo, catalog } from '../platform';
 /** 获取首页数据 */
 export async function fetchHome() {
-  const app = getApp();
+  if (api) return catalog.home(await api.storefront());
+  const app = demo;
 
   try {
-    const res = await app.cloudModels.home_config.list({
+    const res = await app.models.home_config.list({
       filter: {
         where: {},
         orderBy: [{ updatedAt: 'desc' }],

@@ -1,12 +1,10 @@
 {
   "name": "retail-miniprogram-core",
   "version": "1.0.1",
-  "description": "CloudBase-based retail mini program core for multi-tenant customization",
+  "description": "自建 HTTP 后端的微信电商小程序",
   "main": "app.js",
   "keywords": [
     "wechat-miniprogram",
-    "cloudbase",
-    "tcb",
     "tdesign",
     "ecommerce",
     "multi-tenant"
@@ -34,10 +32,9 @@
     "tenant:validate": "node scripts/validate-tenant-config.js",
     "tenant:check": "npm run tenant:validate -- default && npm run tenant:validate -- example",
     "tenant-boundary:check": "node scripts/check-tenant-boundary.js",
-    "cloudfunctions:check": "node scripts/check-cloudfunctions.js",
     "service-boundary:check": "node scripts/check-service-boundary.js",
     "style:check": "node scripts/check-style-boundary.js",
-    "check": "npm run tenant:check && npm run tenant-boundary:check && npm run cloudfunctions:check && npm run service-boundary:check && npm run style:check && npm run lint:check && npm run format:check",
+    "check": "npm run tenant:check && npm run tenant-boundary:check && npm run service-boundary:check && npm run style:check && npm run lint:check && npm run format:check",
     "prepare": "node scripts/husky-install.js",
     "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s"
   },

@@ -1,5 +1,8 @@
+import { config } from '../../../config/index';
+
 Page({
   data: {
+    offline: config.simulatedPayment,
     totalPaid: 0,
     orderNo: '',
     groupId: '',

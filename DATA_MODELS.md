@@ -1,14 +1,44 @@
 # 极简电商 - 数据模型详细说明
 
-本文档详细列出了电商小程序核心数据模型的字段及其含义。所有模型均部署在 CloudBase FlexDB 中。
+自建后端第一阶段使用 [PostgreSQL 模型](backend/prisma/schema.prisma)承载两级分类、商品、规格、SKU、评价、首页与门店。仅导入公开演示数据。原记录的 `id`（源字段 `_id`）用作主键和商品关联键，商品编码另存为 `spuCode`，SKU 编码使用 `skuId`。价格采用整数分，接口约定见[架构说明](docs/ARCHITECTURE.md)。
 
-> **数据契约真值**：本仓库已通过 `cloudbase cli` 拉取并保存了**完整的字段级 schema 快照**，
+第二阶段增加[用户、地址、购物车和评论关联迁移](backend/prisma/migrations/20261217081000_shop/migration.sql)。
+
+| PostgreSQL 表 | 归属和字段 |
+| --- | --- |
+| user_info | `tenant` 与 `identity` 联合唯一，登录来源由服务端确定。`role` 和 `distributorStatus` 独立。资料包括 nickName、avatarUrl、gender、phoneNumber |
+| address | `userId` 关联用户。收件信息包含省市区名称和代码、详细地址、标签与完整地址。`isValid` 标识有效记录，部分唯一索引确保每人至多一条有效默认地址 |
+| cart | `userId` 与 `skuId` 联合唯一，记录正整数 `quantity` 与 `isSelected`。通过 SKU 关联 SPU，实时获取价格、库存、规格和有效状态 |
+| comments | `uid` 可空，非空时引用用户主键。演示评论保留独立展示快照 |
+
+第三阶段首批通过[下单与分销迁移](backend/prisma/migrations/20261217100000_orders/migration.sql)扩展本地库。字段可见性与分销状态见[交易接口](docs/ARCHITECTURE.md#交易接口)。
+
+| PostgreSQL 表 | 归属和字段 |
+| --- | --- |
+| user_info | applicationId、appliedAt、reviewedAt、rejectReason 表示当前一轮申请，referrerId、referrerAt 记录最后有效推荐。以上字段均可空，旧待审用户补申请 ID |
+| order | 用户和 submissionId 联合唯一，requestHash 仅用于重试比对。orderNo 全局唯一，金额与件数分列。地址、自提和发票为可空 JSON 快照，分销员 ID 和昵称按下单时记录。按用户、状态与创建时间查询 |
+| order_item | 同单内位置唯一、SKU 唯一。保留购买时的标题、图片、规格、单价和数量。SKU 外键限制删除 |
+
+第三阶段的[交易迁移](backend/prisma/migrations/20261217111000_trade/migration.sql)按[支付与履约](docs/ARCHITECTURE.md#支付与履约)约束状态和库存。
+
+| PostgreSQL 表 | 归属和字段 |
+| --- | --- |
+| order、order_item | 保存支付、发货、收货、取消、删除时间与物流快照，isCommented 默认 false。canceledQuantity 默认零，履约量取原数量减取消量 |
+| payment、refund、trade_notification | 每单唯一成功支付，退款按次记录金额、结果与原因，同一售后最多一次成功。每笔处理对应唯一事件，事件、金额、状态和库存同事务落库 |
+| after_sale、after_sale_item、after_sale_event | orderId 唯一，申请、审核、实际退款金额分列。每行记录申请数量和已验可售数量，历史按事件序号保存操作者、动作、原因和金额 |
+| comments、trade_image | 新评价关联订单和 SKU，服务及物流评分可空。评价图和售后凭证记录用户、用途和文件位置，凭证仅绑定一份售后 |
+
+第四阶段沿用上述 PostgreSQL 结构。后端初始化与离线体验读取 [data/demo](data/demo/) 的同一份分价样本，API 页面通过 [Service](miniprogram/services/) 映射为展示字段。
+
+## 历史 CloudBase FlexDB 模型及字段含义
+
+> **历史数据参考**　本仓库已通过 `cloudbase cli` 拉取并保存了**完整的字段级 schema 快照**，
 > 位于 [`docs/schemas/`](docs/schemas/README.md)：
 >
 > - `docs/schemas/json/*.json` —— 含字段类型、索引、关系等元数据，控制台导出原文。
 > - `docs/schemas/types/*.d.ts` —— 可直接被 `@cloudbase/wx-cloud-client-sdk` 复用的 TS 类型。
 >
-> 当字段定义存在差异时，**以 `docs/schemas/` 为准**；本文档侧重业务语义说明。
+> 核对历史云端字段时以 `docs/schemas/` 为准；本文档侧重业务语义说明。
 > 刷新方式见 [`docs/schemas/README.md`](docs/schemas/README.md#如何刷新-schema-快照)。
 
 ## 1. 商品模块 (Goods)

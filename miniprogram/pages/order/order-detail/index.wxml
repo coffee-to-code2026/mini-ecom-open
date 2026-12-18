@@ -85,6 +85,7 @@
                     class="goods-price"
                   />
                   <view class="goods-num">x{{goods.quantity}}</view>
+                  <view wx:if="{{goods.canceledQuantity}}">已取消 {{goods.canceledQuantity}} 件</view>
                 </view>
               </view>
             </view>

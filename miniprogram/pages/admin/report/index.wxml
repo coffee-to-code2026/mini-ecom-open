@@ -12,6 +12,10 @@
         <text class="label">销售额</text>
         <text class="value">¥{{summary.day.salesAmount}}</text>
       </view>
+      <block wx:if="{{summary.day.netAmount}}">
+        <view class="summary-row"><text class="label">退款</text><text class="value">¥{{summary.day.refundedAmount}}</text></view>
+        <view class="summary-row"><text class="label">净额</text><text class="value">¥{{summary.day.netAmount}}</text></view>
+      </block>
     </view>
 
     <view class="summary-card">
@@ -24,6 +28,10 @@
         <text class="label">销售额</text>
         <text class="value">¥{{summary.week.salesAmount}}</text>
       </view>
+      <block wx:if="{{summary.week.netAmount}}">
+        <view class="summary-row"><text class="label">退款</text><text class="value">¥{{summary.week.refundedAmount}}</text></view>
+        <view class="summary-row"><text class="label">净额</text><text class="value">¥{{summary.week.netAmount}}</text></view>
+      </block>
     </view>
 
     <view class="summary-card">
@@ -36,6 +44,10 @@
         <text class="label">销售额</text>
         <text class="value">¥{{summary.month.salesAmount}}</text>
       </view>
+      <block wx:if="{{summary.month.netAmount}}">
+        <view class="summary-row"><text class="label">退款</text><text class="value">¥{{summary.month.refundedAmount}}</text></view>
+        <view class="summary-row"><text class="label">净额</text><text class="value">¥{{summary.month.netAmount}}</text></view>
+      </block>
     </view>
   </view>
 

@@ -28,13 +28,10 @@ const targets = [
   '../DATA_MODELS.md',
   '../CONTRIBUTING.md',
   '../commitlint.config.js',
-  '../cloudbaserc.json',
   '../project.config.template.json',
   '../docs/**/*.md',
-  '../cloudbase/**/*.{json,md}',
-  '../tenants/**/*.js',
+  '../tenants/{default,example}/*.js',
   '../.github/**/*.yml',
-  '../cloudfunctions/**/*.js',
 ];
 
 execFileSync(process.execPath, [...commonArgs, ...targets], {

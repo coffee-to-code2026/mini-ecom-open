@@ -1,3 +1,6 @@
+import { config } from '../../config/index';
+import { dispatchLogin } from '../../services/common/login';
+import { storage } from '../../services/platform';
 import Dialog from 'tdesign-miniprogram/dialog/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import {
@@ -26,21 +29,24 @@ Page({
     this.loadCartData();
   },
 
-  async onLoad() {
-    await this.fetchCartData();
-  },
-
   /**
    * 检查登录状态并拉取数据
    * loadCartData
    */
   async loadCartData() {
-    const userInfo = wx.getStorageSync('userInfo');
+    let userInfo = storage.getStorageSync('userInfo');
+    if (!userInfo && config.development) {
+      try {
+        userInfo = await dispatchLogin();
+      } catch (error) {
+        wx.showToast({ title: error.message, icon: 'none' });
+        return;
+      }
+    }
     if (userInfo && userInfo._openid) {
       // 状态一：用户已登录
       this.setData({ isLogin: true });
       this.openId = userInfo._openid;
-      console.log('Cart openId: ', this.openId);
       await this.fetchCartData();
     } else {
       // 状态二：用户未登录
@@ -269,7 +275,7 @@ Page({
 
       // 验证商品数据完整性
       const invalidGoods = goodsRequestListInCart.find(
-        (item) => !item.spuId || !item.skuId || !item.title || item.price <= 0 || item.quantity <= 0
+        (item) => !item.spuId || !item.skuId || !item.title || item.price < 0 || item.quantity <= 0
       );
 
       if (invalidGoods) {
@@ -281,7 +287,7 @@ Page({
         return;
       }
 
-      wx.setStorageSync('order.settleList', goodsRequestListInCart);
+      storage.setStorageSync('order.settleList', goodsRequestListInCart);
       wx.navigateTo({
         url: '/pages/order/order-confirm/index?type=cart',
         fail: (error) => {

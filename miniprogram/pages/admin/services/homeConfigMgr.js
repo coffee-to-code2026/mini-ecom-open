@@ -1,40 +1,21 @@
-const CLOUD_FUNCTION = 'adminManageHomeConfig';
-
-function log(action, data) {
-  console.log(`[homeConfigMgr] ${action}`, data);
-}
-
-async function callHomeConfig(action, payload = {}) {
-  const res = await wx.cloud.callFunction({
-    name: CLOUD_FUNCTION,
-    data: { action, payload },
-  });
-
-  if (res.result && res.result.success) {
-    return res.result.data || res.result;
-  }
-
-  throw new Error((res.result && res.result.message) || '操作失败');
-}
+import { demo, shop, imagePath, catalog } from '../../../services/platform';
 
 export async function getHomeConfig() {
-  log('getHomeConfig', {});
-  try {
-    const res = await callHomeConfig('get');
-    return res.config || null;
-  } catch (err) {
-    console.error('[homeConfigMgr] getHomeConfig error', err);
-    throw err;
-  }
+  if (demo) return (await demo.admin('HomeConfig', 'get')).config;
+  const row = await (await shop()).home();
+  return { ...catalog.home(row), _id: row.id };
 }
 
 export async function saveHomeConfig(config) {
-  log('saveHomeConfig', config);
-  try {
-    const res = await callHomeConfig('save', config);
-    return res;
-  } catch (err) {
-    console.error('[homeConfigMgr] saveHomeConfig error', err);
-    throw err;
-  }
+  if (demo) return demo.admin('HomeConfig', 'save', config);
+  const { searchPlaceholder, tabList, swiper } = config;
+  return (await shop()).saveHome({
+    searchPlaceholder,
+    tabList,
+    swiper: swiper.map((slide) => ({
+      ...slide,
+      image: imagePath(slide.image),
+      poi: slide.linkType === 'poi' ? slide.poi : undefined,
+    })),
+  });
 }

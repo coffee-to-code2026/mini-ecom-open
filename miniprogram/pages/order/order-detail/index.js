@@ -1,3 +1,4 @@
+import { requestPayment } from '../../../services/platform';
 import { formatTime } from '../../../utils/util';
 import { OrderStatus } from '../../../services/order/orderConfig';
 import Toast from 'tdesign-miniprogram/toast/index';
@@ -6,7 +7,7 @@ import { fetchOrderDetail, cancelOrder, deleteOrder } from '../services/orderDet
 import { getPaymentParams } from '../services/payment';
 import { getOrderButtons, getOrderStatusDesc } from '../../../utils/orderHelper';
 import { INVOICE_TYPES, TITLE_TYPES, CONTENT_TYPES } from '../services/invoiceConstants';
-import { runtimeConfig } from '../../../config/index';
+import { config, runtimeConfig } from '../../../config/index';
 
 Page({
   data: {
@@ -18,7 +19,6 @@ Page({
   },
 
   onLoad(query) {
-    console.log('Order Detail Page Loaded with query:', query);
     const orderId = query.orderId || query._id;
     if (!orderId) {
       Toast({
@@ -47,7 +47,7 @@ Page({
       const hasAfterService = (order.goodsList || []).some((g) => g.afterServiceStatus);
       const hasAfterServiceInProgress = (order.goodsList || []).some((g) => {
         const status = Number(g.afterServiceStatus);
-        return [10, 20, 30, 40].includes(status);
+        return [10, 20, 30, 40, 70].includes(status);
       });
       order.buttons = getOrderButtons(
         order.status,
@@ -63,20 +63,11 @@ Page({
         const EXPIRE_DURATION = 60 * 60 * 1000; // 1 小时有效期
         const expireTime = order.createdAt + EXPIRE_DURATION;
         const remainingTime = expireTime - Date.now();
-        console.log('Remaining time for countdown:', remainingTime);
         this.setData({ countdownTime: remainingTime > 0 ? remainingTime : 0 });
       } else {
         this.setData({ countdownTime: 0 }); // 其他状态不显示倒计时
       }
 
-      // order.goodsList = order.goodsList.map((item) => {
-      //   return {
-      //     ...item,
-      //     thumbHeight: parseInt(item.thumbHeight || 0, 10),
-      //     thumbWidth: parseInt(item.thumbWidth || 0, 10),
-      //   };
-      // });
-      console.log('Fetched order detail:', order);
       this.setData({
         order: order,
         pageLoading: false,
@@ -105,9 +96,9 @@ Page({
     Toast({
       context: this,
       selector: '#t-toast',
-      message: '订单已超时，自动取消',
+      message: '支付时间已到，正在核对订单状态',
     });
-    this.fetchDetail(); // 重新获取详情，页面会显示“已取消”
+    this.fetchDetail();
   },
 
   // 跳转商品详情
@@ -191,8 +182,7 @@ Page({
   },
 
   // 取消订单按钮
-  handleCancelOrder(e) {
-    console.log('取消订单按钮点击:', e);
+  handleCancelOrder() {
     const order = this.data.order;
     wx.showModal({
       title: '取消订单',
@@ -221,8 +211,7 @@ Page({
     });
   },
   // 删除订单按钮
-  handleDeleteOrder(e) {
-    console.log('删除订单按钮点击:', e);
+  handleDeleteOrder() {
     const order = this.data.order;
     wx.showModal({
       title: '删除订单',
@@ -266,19 +255,21 @@ Page({
       // 1. 获取支付参数
       const paymentParams = await getPaymentParams({
         orderId: order._id,
-        amountYuan: order.totalPayAmount,
       });
-      console.log('成功获取支付参数:', paymentParams);
 
       wx.hideLoading();
 
-      // 2. 调用 wx.requestPayment 唤起支付
-      await wx.requestPayment({
+      // 2. 调用 requestPayment 唤起支付
+      await requestPayment({
         ...paymentParams,
       });
 
       // 3. 支付成功后的处理
-      Toast({ context: this, selector: '#t-toast', message: '支付成功' });
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: config.simulatedPayment ? '模拟支付成功' : '支付成功',
+      });
       // 立即刷新订单详情，页面会显示为“待发货”
       this.fetchDetail();
     } catch (err) {

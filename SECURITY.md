@@ -30,16 +30,15 @@
 
 ## 已知的边界
 
-本项目是一个微信小程序前端 + 云函数后端的电商内核，使用方需自行负责：
+本项目是一个微信小程序前端 + NestJS 后端的电商内核，使用方需自行负责：
 
-- CloudBase 环境的 IAM、安全规则与权限配置
-- 自有租户私有配置（`tenants/<tenant>/`、`config.private.js`）的保密
+- 数据库、上传目录与 API 的访问权限
+- 自有租户私有配置（`tenants/<tenant>/`、后端环境变量）的保密
 - 微信小程序 AppID/AppSecret、支付商户号等密钥的存储
 
 仓库提供的 `npm run check` 包含：
 
 - `tenant-boundary:check` 防止租户私有数据写入开源主干
-- `service-boundary:check` 防止页面层直接调用 CloudBase 读写 API
-- `cloudfunctions:check` 校验云函数命名规范
+- `service-boundary:check` 检查主包、分包、打包配置和依赖清单中的云端引用
 
 但这些只是工程边界，不是安全审计。生产部署前请自行进行渗透测试与权限复核。

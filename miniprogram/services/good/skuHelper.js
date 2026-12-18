@@ -3,7 +3,7 @@
  * 优先返回 isDefault=true 的 SKU，否则返回第一个有库存的 SKU
  * 同时查询规格信息，补充 specTitle 和 specValue 文本
  *
- * @param {Object} app 小程序 App 实例 (用于访问 cloudModels)
+ * @param {Object} app 离线数据源
  * @param {string} spuId SPU ID
  * @returns {Promise<Object|null>} 包含丰富规格信息的 SKU 对象 或 null
  */
@@ -11,7 +11,7 @@ export async function getDefaultSku(app, spuId) {
   try {
     // 1. 先查找 isDefault=true 的 SKU
     let sku = null;
-    const defaultRes = await app.cloudModels.goods_sku.list({
+    const defaultRes = await app.models.goods_sku.list({
       filter: {
         where: {
           $and: [{ spuId: { $eq: spuId } }, { isDefault: { $eq: true } }],
@@ -24,7 +24,7 @@ export async function getDefaultSku(app, spuId) {
       sku = defaultRes.data.records[0];
     } else {
       // 2. 没有默认 SKU，返回第一个有库存的 SKU
-      const firstRes = await app.cloudModels.goods_sku.list({
+      const firstRes = await app.models.goods_sku.list({
         filter: {
           where: {
             $and: [{ spuId: { $eq: spuId } }, { stock: { $gt: 0 } }],
@@ -40,7 +40,7 @@ export async function getDefaultSku(app, spuId) {
 
     // 3. 查询该 SPU 的所有规格定义 (获取规格名称和值)
     // 这一步是为了让 API/List 页面也能拿到 specTitle 和 specValue
-    const specsRes = await app.cloudModels.goods_spec.list({
+    const specsRes = await app.models.goods_spec.list({
       filter: { where: { spuId: { $eq: spuId } } },
     });
     const specs = specsRes?.data?.records || [];

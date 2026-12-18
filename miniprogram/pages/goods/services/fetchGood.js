@@ -1,3 +1,4 @@
+import { api, demo, catalog } from '../../../services/platform';
 import { runtimeConfig } from '../../../config/index';
 
 const defaultDesc = runtimeConfig.assets?.defaultGoodsDescImages || [];
@@ -10,37 +11,38 @@ function normalizeDesc(desc) {
 
 /** 获取商品详情（聚合 spu/spec/sku） */
 export async function fetchGood(spuId) {
-  console.log('Fetching good with spuId:', spuId);
-  const app = getApp();
+  if (api) {
+    const goods = catalog.detail(await api.productDetail(spuId));
+    if (!goods.desc.length) goods.desc = defaultDesc.map(api.imageUrl);
+    return goods;
+  }
+  const app = demo;
 
   // 1. 查询 SPU
-  const spuRes = await app.cloudModels.goods_spu.list({
+  const spuRes = await app.models.goods_spu.list({
     filter: { where: { _id: { $eq: spuId } } },
     pageSize: 1,
   });
   const spu = spuRes?.data?.records?.[0];
-  console.log('Fetched SPU:', spu);
 
   if (!spu) {
     throw new Error('商品不存在: ' + spuId);
   }
 
   // 2. 查询关联的 Spec 列表
-  const specRes = await app.cloudModels.goods_spec.list({
+  const specRes = await app.models.goods_spec.list({
     filter: { where: { spuId: { $eq: spu._id } } },
     pageSize: 50,
     orderBy: [{ sortOrder: 'asc' }],
   });
   const specs = specRes?.data?.records || [];
-  console.log('Fetched Specs:', specs.length);
 
   // 3. 查询关联的 SKU 列表
-  const skuRes = await app.cloudModels.goods_sku.list({
+  const skuRes = await app.models.goods_sku.list({
     filter: { where: { spuId: { $eq: spu._id } } },
     pageSize: 500,
   });
   const skus = skuRes?.data?.records || [];
-  console.log('Fetched SKUs:', skus.length);
 
   // 4. 组装为 goods 格式
   return assembleGoods(spu, specs, skus);
@@ -110,8 +112,6 @@ function assembleGoods(spu, specs, skus) {
     // 限购信息（暂时为空）
     limitInfo: [],
   };
-
-  console.log('Assembled good:', good);
 
   return good;
 }

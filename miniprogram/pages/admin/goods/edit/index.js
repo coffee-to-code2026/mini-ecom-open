@@ -195,8 +195,6 @@ Page({
       }))
     );
 
-    console.log('[generateSkus] specValuesArrays:', specValuesArrays);
-
     const combinations = cartesian(specValuesArrays);
 
     // 将组合映射为 SKU 对象
@@ -217,10 +215,13 @@ Page({
       const existing = existingSkusMap[key];
 
       return {
-        skuId: existing ? existing.skuId : generateId('SKU'),
+        skuId: existing
+          ? existing.skuId
+          : generateId('SKU') + '-' + Math.random().toString(36).slice(2),
+        isDefault: existing ? existing.isDefault : false,
         price: existing ? existing.price : formData.minSalePrice, // 默认为 SPU 价格
         stock: existing ? existing.stock : 0,
-        // sku 图片：空字符串表示“未自定义”，保存时云函数会回退到 primaryImage
+        // sku 图片：空字符串表示“未自定义”，保存时服务端会回退到 primaryImage
         image: existing ? existing.image || '' : '',
         specValues: combo,
       };
@@ -320,6 +321,11 @@ Page({
       const descUrls = data.desc;
       const normalizedSkuList = (data.skuList || []).map((sku) => ({
         ...sku,
+        specValues: (sku.specValues || []).map((choice) => {
+          const spec = (data.specList || []).find((entry) => entry.specId === choice.specId);
+          const label = spec?.values.find((item) => item.valueId === choice.specValueId);
+          return { ...choice, specValue: label?.value || choice.specValue };
+        }),
         // 历史数据兼容：之前写入 sku.image = spu.primaryImage，这里视为“未自定义”
         image: sku && sku.image && sku.image === data.primaryImage ? '' : (sku && sku.image) || '',
       }));
@@ -327,6 +333,7 @@ Page({
         {
           formData: {
             title: data.title,
+            updatedAt: data.updatedAt,
             minSalePrice: data.minSalePrice,
             maxLinePrice: data.maxLinePrice,
             spuStockQuantity: data.spuStockQuantity,
@@ -369,11 +376,6 @@ Page({
                 filteredCategory2List,
               });
             }
-          }
-
-          // 2. 确保 SKU 生成并正确显示名称
-          if (this.data.formData.specList.length > 0) {
-            this.generateSkus();
           }
         }
       );
@@ -485,7 +487,7 @@ Page({
     // 1. 基础校验
     const { id, formData, primaryFileList, imagesFileList, descFileList } = this.data;
 
-    if (!formData.title || !formData.minSalePrice) {
+    if (!formData.title || formData.minSalePrice === '') {
       Toast({ context: this, selector: '#t-toast', theme: 'warning', message: '请填写标题和价格' });
       return;
     }
@@ -533,7 +535,7 @@ Page({
         desc: descUrls,
       };
 
-      // 4. 调用云函数
+      // 4. 保存商品
       if (id) {
         await updateGoods(id, finalData);
         Toast({ context: this, selector: '#t-toast', theme: 'success', message: '更新成功' });
@@ -580,9 +582,7 @@ Page({
   updateSpuStock() {
     const { formData } = this.data;
     const total = (formData.skuList || []).reduce((acc, cur) => acc + Number(cur.stock || 0), 0);
-    if (total > 0) {
-      this.setData({ 'formData.spuStockQuantity': total });
-    }
+    this.setData({ 'formData.spuStockQuantity': total });
   },
 
   updateSpuPrice() {

@@ -1,3 +1,5 @@
+import { requestPayment } from '../../../services/platform';
+import { config } from '../../../config/index';
 import { OrderStatus } from '../../../services/order/orderConfig';
 import { fetchOrders, fetchOrdersCount } from '../services/orderList';
 import { cancelOrder, deleteOrder } from '../services/orderDetail';
@@ -84,8 +86,6 @@ Page({
   },
 
   async fetchOrderList(orderStatus = OrderStatus.ALL, reset = false) {
-    console.log('fetchOrderList start', orderStatus, reset);
-
     this.setData({ listLoading: ListLoadStatus.LOADING });
     try {
       const res = await fetchOrders({
@@ -93,7 +93,6 @@ Page({
         pageIndex: this.data.pageNumber,
         orderStatus: orderStatus,
       });
-      console.log('getOrderList', res);
 
       const { nextList, isLastPage } = res;
       if (!nextList || nextList.length === 0) {
@@ -110,14 +109,10 @@ Page({
         this.data.pageNumber++;
 
         const orderList = nextList.map((order) => {
-          // 检查订单中是否有已经在售后的商品
-          // 注意：如果只要有一个商品在售后，整个订单按钮可能就需要变化（或者针对单个商品？这里是订单维度的按钮）
-          // 用户之前的逻辑是订单级按钮 "申请售后"。
-          // 我们检查是否有任意商品有 afterServiceStatus
           const hasAfterService = (order.goodsList || []).some((g) => g.afterServiceStatus);
           const hasAfterServiceInProgress = (order.goodsList || []).some((g) => {
             const status = Number(g.afterServiceStatus);
-            return [10, 20, 30, 40].includes(status);
+            return [10, 20, 30, 40, 70].includes(status);
           });
 
           return {
@@ -140,6 +135,7 @@ Page({
                 specInfo: goods.specInfo,
                 price: goods.price,
                 quantity: goods.quantity,
+                fulfillQuantity: goods.fulfillQuantity,
                 // 透传售后信息，虽然目前order-list可能不直接用，但保持数据完整性
                 afterServiceStatus: goods.afterServiceStatus,
                 rightsNo: goods.rightsNo,
@@ -168,7 +164,7 @@ Page({
     } catch (err) {
       console.error('fetch order failed:', err);
       this.setData({ listLoading: ListLoadStatus.LOAD_FAILED });
-      return Promise.reject(err);
+      wx.showToast({ title: err.message || '订单加载失败，请重试', icon: 'none' });
     }
   },
 
@@ -185,8 +181,13 @@ Page({
   },
 
   async fetchOrderCounts() {
-    const res = await fetchOrdersCount();
-    const tabsCount = res.data || [];
+    let tabsCount;
+    try {
+      tabsCount = (await fetchOrdersCount()).data;
+    } catch (error) {
+      wx.showToast({ title: error.message || '订单数量加载失败，请下拉重试', icon: 'none' });
+      return;
+    }
     const { tabs } = this.data;
     tabs.forEach((tab) => {
       const tabCount = tabsCount.find((c) => c.orderStatus === tab.key);
@@ -216,7 +217,6 @@ Page({
 
   async handlePay(e) {
     const { order } = e.detail;
-    console.log('handlePay', order);
     if (!order || !order.orderId) {
       Toast({ context: this, selector: '#t-toast', message: '订单信息错误' });
       return;
@@ -228,19 +228,21 @@ Page({
       // 1. 获取支付参数
       const paymentParams = await getPaymentParams({
         orderId: order.orderId,
-        amountYuan: order.totalPayAmount,
       });
-      console.log('成功获取支付参数:', paymentParams);
 
       wx.hideLoading();
 
-      // 2. 调用 wx.requestPayment 唤起支付
-      await wx.requestPayment({
+      // 2. 调用 requestPayment 唤起支付
+      await requestPayment({
         ...paymentParams,
       });
 
       // 3. 支付成功后的处理
-      Toast({ context: this, selector: '#t-toast', message: '支付成功' });
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: config.simulatedPayment ? '模拟支付成功' : '支付成功',
+      });
       this.handleRefresh();
     } catch (err) {
       wx.hideLoading();
@@ -258,15 +260,12 @@ Page({
     }
   },
 
-  handleConfirmReceipt(e) {
-    const { order } = e.detail;
-    console.log('handleConfirmReceipt triggered', order);
+  handleConfirmReceipt() {
     this.handleRefresh();
   },
 
   handleCancel(e) {
     const { order } = e.detail;
-    console.log('handleCancel', order);
 
     // orderList 使用的是 orderId (映射到 _id)，但 API 需要原始对象结构
     // 构造一个符合 cancelOrder 期望的对象
@@ -305,7 +304,6 @@ Page({
 
   handleDelete(e) {
     const { order } = e.detail;
-    console.log('handleDelete', order);
     const orderData = {
       ...order,
       _id: order.orderId,

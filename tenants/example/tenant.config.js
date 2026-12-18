@@ -5,11 +5,14 @@ module.exports = {
     description: "你的品牌描述",
     permissionDesc: "你的定位权限说明",
   },
-  cloud: {
-    envId: "你的-cloud-env-id",
+  api: {
+    origin: "https://shop.example.com",
+    tenant: "example",
+    mode: "wechat",
   },
   wechat: {
-    appId: "你的微信小程序 appid",
+    // 仅用于验证示例构建，商户目录须填写自己的 AppID。
+    appId: "wx" + "0".repeat(16),
     projectName: "你的项目名",
     projectDescription: "你的项目描述",
   },
@@ -39,10 +42,6 @@ module.exports = {
     ],
     taxCodeNotice: ["企业抬头发票请确认名称与税号一致，避免影响开票。"],
   },
-  payment: {
-    workflowName: "你的支付工作流名称",
-    refundWorkflowName: "你的退款工作流名称",
-  },
   logistics: {
     // 这里只保留当前租户实际启用的物流公司。
     // code 必须与微信物流助手后台已绑定的物流公司 deliveryId 一致，否则无法查询物流轨迹。
@@ -50,8 +49,5 @@ module.exports = {
       { name: "顺丰速运", code: "SF", phone: "95338" },
       { name: "中通快递", code: "ZTO", phone: "95311" },
     ],
-  },
-  qrcode: {
-    envVersion: "trial",
   },
 };

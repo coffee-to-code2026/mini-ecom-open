@@ -2,6 +2,7 @@ import Dialog from 'tdesign-miniprogram/dialog/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import reasonSheet from '../components/reason-sheet/reasonSheet';
 import { getDeliverCompanyList, updateLogistics } from '../../../services/order/logistics';
+import { config } from '../../../config/index';
 
 Page({
   deliveryCompanyList: [],
@@ -12,6 +13,7 @@ Page({
     deliveryCompany: null,
     submitActived: false,
     submitting: false,
+    offline: config.useMock,
   },
   onLoad(query) {
     this.deliveryCompanyList = this.deliveryCompanyList || [];
@@ -185,6 +187,14 @@ Page({
   },
 
   onScanTap() {
+    if (config.useMock) {
+      Toast({
+        context: this,
+        selector: '#t-toast',
+        message: '离线体验暂不支持扫码，请手动填写物流单号',
+      });
+      return;
+    }
     wx.scanCode({
       scanType: ['barCode'],
       success: (res) => {

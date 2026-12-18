@@ -1,20 +1,15 @@
+import { api, demo, catalog } from '../platform';
 import { getDefaultSku } from './skuHelper';
 
 /** 获取商品列表（供首页使用） */
 export async function fetchGoodsList(categoryId, pageIndex = 1, pageSize = 20) {
-  console.log(
-    'Fetching goods list for category:',
-    categoryId,
-    'Page:',
-    pageIndex,
-    'Size:',
-    pageSize
-  );
+  if (api)
+    return catalog.recommendations(await api.products({ categoryId, page: pageIndex, pageSize }));
 
-  const app = getApp();
+  const app = demo;
 
   // 1. 查询 goods_spu 列表（只查询上架且有库存的商品）
-  const res = await app.cloudModels.goods_spu.list({
+  const res = await app.models.goods_spu.list({
     filter: {
       where: {
         $and: [
@@ -33,21 +28,11 @@ export async function fetchGoodsList(categoryId, pageIndex = 1, pageSize = 20) {
   const total = res?.data?.total || 0;
   const isLastPage = pageIndex * pageSize >= total;
 
-  console.log(
-    'Fetched goods_spu list:',
-    spuList.length,
-    'total:',
-    total,
-    'isLastPage:',
-    isLastPage
-  );
-
   // 2. 为每个 SPU 查询默认 SKU
   const nextList = await Promise.all(
     spuList.map(async (spu) => {
       // 使用提取出来的公共方法，包含丰富的 Spec 信息
       const defaultSku = await getDefaultSku(app, spu._id);
-      console.log('SPU:', spu.spuId, 'defaultSku:', defaultSku);
 
       return {
         // SPU 基础信息
@@ -85,6 +70,10 @@ export async function fetchGoodsList(categoryId, pageIndex = 1, pageSize = 20) {
  * - 分页基于 spuIds 的切片（避免后端排序不可控）
  */
 export async function fetchGoodsListBySpuIds(spuIds = [], pageIndex = 1, pageSize = 20) {
+  if (api && spuIds.length)
+    return catalog.recommendations(
+      await api.products({ ids: spuIds.join(','), page: pageIndex, pageSize })
+    );
   const ids = Array.isArray(spuIds) ? spuIds.filter(Boolean) : [];
   const total = ids.length;
 
@@ -97,10 +86,10 @@ export async function fetchGoodsListBySpuIds(spuIds = [], pageIndex = 1, pageSiz
   const pageIds = ids.slice(start, end);
   const isLastPage = end >= total;
 
-  const app = getApp();
+  const app = demo;
 
   // 只查当前页的 SPU，后续按 pageIds 做顺序重排
-  const res = await app.cloudModels.goods_spu.list({
+  const res = await app.models.goods_spu.list({
     filter: {
       where: {
         $and: [

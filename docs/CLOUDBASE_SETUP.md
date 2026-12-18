@@ -1,5 +1,7 @@
 # CloudBase 接入与初始化
 
+> 本文记录历史云端版本。当前小程序使用[本地开发流程](../README.md#rocket-快速开始5-步跑通-demo)和[自建后端初始化](../backend/README.md#首次准备)。
+
 ## 前提
 
 每个 tenant 使用独立的 CloudBase 环境。

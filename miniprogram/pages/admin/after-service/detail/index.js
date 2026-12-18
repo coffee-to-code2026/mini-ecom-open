@@ -1,3 +1,5 @@
+import { releaseProofs } from '../../../../services/order/afterSales';
+import { config } from '../../../../config/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import {
   ServiceType,
@@ -40,6 +42,7 @@ const formatSpecs = (goods) => {
 
 Page({
   data: {
+    offline: config.useMock,
     loading: false,
     actionLoading: false,
     serviceRaw: {},
@@ -62,10 +65,20 @@ Page({
     this.loadDetail();
   },
 
+  onUnload() {
+    this.unloaded = true;
+    releaseProofs(this.data.serviceRaw);
+  },
+
   async loadDetail() {
     this.setData({ loading: true });
     try {
-      const serviceRaw = await fetchAdminAfterServiceDetail({ rightsNo: this.rightsNo });
+      const serviceRaw = await fetchAdminAfterServiceDetail({
+        rightsNo: this.rightsNo,
+        id: this.data.serviceRaw.id,
+      });
+      if (this.unloaded) return releaseProofs(serviceRaw);
+      releaseProofs(this.data.serviceRaw);
       const service = this.formatService(serviceRaw);
       const actionState = this.getActionState(serviceRaw);
       this.setData({
@@ -95,6 +108,8 @@ Page({
       ? [serviceRaw.goods]
       : [];
     const goodsList = rawGoodsList.map((goods) => ({
+      skuId: goods.skuId,
+      resalableQuantity: goods.resalableQuantity ?? 0,
       title: goods.title || '-',
       specs: formatSpecs(goods),
       price: goods.price || 0,
@@ -208,6 +223,7 @@ Page({
         throw new Error('审核金额不合法');
       }
       await approveAfterService({
+        id: this.data.serviceRaw.id,
         rightsNo: this.rightsNo,
         remark: this.data.actionRemark,
         approvedAmount: Number.isNaN(approvedAmount) ? undefined : approvedAmount,
@@ -218,21 +234,47 @@ Page({
 
   async handleReject() {
     await this.handleAction(async () => {
-      await rejectAfterService({ rightsNo: this.rightsNo, remark: this.data.actionRemark });
+      await rejectAfterService({
+        id: this.data.serviceRaw.id,
+        rightsNo: this.rightsNo,
+        remark: this.data.actionRemark,
+      });
       Toast({ context: this, selector: '#t-toast', message: '已拒绝售后' });
+    });
+  },
+
+  onResalableChange(e) {
+    this.setData({
+      ['service.goodsList[' + e.currentTarget.dataset.index + '].resalableQuantity']:
+        e.detail.value,
     });
   },
 
   async handleConfirmReceive() {
     await this.handleAction(async () => {
-      await confirmAfterServiceReceive({ rightsNo: this.rightsNo, remark: this.data.actionRemark });
+      const items = this.data.service.goodsList.map(({ skuId, quantity, resalableQuantity }) => {
+        const count = Number(resalableQuantity);
+        if (resalableQuantity === '' || !Number.isInteger(count) || count < 0 || count > quantity)
+          throw new Error('可售数量须为 0 至退回件数之间的整数');
+        return { skuId, resalableQuantity: count };
+      });
+      await confirmAfterServiceReceive({
+        items,
+        id: this.data.serviceRaw.id,
+        rightsNo: this.rightsNo,
+        remark: this.data.actionRemark,
+      });
       Toast({ context: this, selector: '#t-toast', message: '已确认收货' });
     });
   },
 
   async handleMarkAbnormal() {
     await this.handleAction(async () => {
-      await markAfterServiceAbnormal({ rightsNo: this.rightsNo, remark: this.data.actionRemark });
+      await markAfterServiceAbnormal({
+        id: this.data.serviceRaw.id,
+        rightsNo: this.rightsNo,
+        remark: this.data.actionRemark,
+      });
       Toast({ context: this, selector: '#t-toast', message: '已标记异常' });
     });
   },
@@ -261,19 +303,26 @@ Page({
       ) {
         throw new Error('退款金额与审核金额不一致，请填写原因说明');
       }
+      if (amount !== undefined && (!Number.isFinite(amount) || amount <= 0))
+        throw new Error('退款金额不合法');
       await refundAfterService({
+        id: this.data.serviceRaw.id,
         rightsNo: this.rightsNo,
         amount: Number.isNaN(amount) ? undefined : amount,
         traceNo: this.data.refundTraceNo,
         remark: this.data.actionRemark,
       });
-      Toast({ context: this, selector: '#t-toast', message: '退款已完成' });
+      Toast({ context: this, selector: '#t-toast', message: '模拟退款已完成' });
     });
   },
 
   async handleClose() {
     await this.handleAction(async () => {
-      await closeAfterService({ rightsNo: this.rightsNo, remark: this.data.actionRemark });
+      await closeAfterService({
+        id: this.data.serviceRaw.id,
+        rightsNo: this.rightsNo,
+        remark: this.data.actionRemark,
+      });
       Toast({ context: this, selector: '#t-toast', message: '已关闭售后' });
     });
   },

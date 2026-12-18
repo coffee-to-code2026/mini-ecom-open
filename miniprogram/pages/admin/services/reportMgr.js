@@ -1,52 +1,30 @@
-const CLOUD_FUNCTION = 'adminManageReport';
+import { demo, shop } from '../../../services/platform';
+import { listView, orderView, yuan } from '../../../services/order/view';
 
-function log(action, data) {
-  console.log(`[reportMgr] ${action}`, data);
-}
-
-function logResult(action, res) {
-  console.log(`[reportMgr] ${action}:result`, res && res.result ? res.result : res);
-}
-
-function logError(action, err) {
-  console.error(`[reportMgr] ${action}:error`, err);
+function amounts(row) {
+  return {
+    ...row,
+    salesAmount: yuan(row.salesAmountCents),
+    refundedAmount: yuan(row.refundedAmountCents),
+    netAmount: yuan(row.netAmountCents),
+  };
 }
 
 export async function fetchReportOverview() {
-  log('overview', {});
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: { action: 'overview' },
-    });
-    logResult('overview', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch report failed');
-  } catch (err) {
-    logError('overview', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Report', 'overview');
+  const { summary, dayRows, monthRows } = await (await shop()).reportOverview();
+  return {
+    summary: {
+      day: amounts(summary.day),
+      week: amounts(summary.week),
+      month: amounts(summary.month),
+    },
+    dayRows: dayRows.map(amounts),
+    monthRows: monthRows.map(amounts),
+  };
 }
 
 export async function fetchDistributorOrders({ openid, page = 1, pageSize = 20 }) {
-  log('distributorOrders', { openid, page, pageSize });
-  try {
-    const res = await wx.cloud.callFunction({
-      name: CLOUD_FUNCTION,
-      data: {
-        action: 'distributorOrders',
-        payload: { openid, page, pageSize },
-      },
-    });
-    logResult('distributorOrders', res);
-    if (res.result && res.result.success) {
-      return res.result.data;
-    }
-    throw new Error((res.result && res.result.message) || 'Fetch orders failed');
-  } catch (err) {
-    logError('distributorOrders', err);
-    throw err;
-  }
+  if (demo) return demo.admin('Report', 'distributorOrders', { openid, page, pageSize });
+  return listView(await (await shop()).distributorOrders(openid, { page, pageSize }), orderView);
 }

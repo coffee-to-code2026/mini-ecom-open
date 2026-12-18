@@ -1,4 +1,6 @@
+import { storage } from '../services/platform';
 import dayjs from 'dayjs';
+const { cosThumb } = require('./image');
 
 const formatTime = (date, template) => dayjs(date).format(template);
 
@@ -30,33 +32,6 @@ function priceFormat(price, fill = 0) {
   }
   return priceFormatValue;
 }
-
-/**
- * 获取cdn裁剪后链接
- *
- * @param {string} url 基础链接
- * @param {number} width 宽度，单位px
- * @param {number} [height] 可选，高度，不填时与width同值
- */
-const cosThumb = (url, width, height = width) => {
-  if (!url) {
-    return url;
-  }
-
-  if (url.indexOf('?') > -1) {
-    return url;
-  }
-
-  if (url.indexOf('http://') === 0) {
-    url = url.replace('http://', 'https://');
-  }
-
-  if (url.indexOf('cloud://') === 0) {
-    return url;
-  }
-
-  return `${url}?imageMogr2/thumbnail/${~~width}x${~~height}`;
-};
 
 const get = (source, paths, defaultValue) => {
   if (typeof paths === 'string') {
@@ -135,7 +110,7 @@ const phoneRegCheck = (phone) => {
  * 示例：SPEC-LRE48D1A0X
  */
 const generateId = (prefix) => {
-  const userInfo = wx.getStorageSync('userInfo') || {};
+  const userInfo = storage.getStorageSync('userInfo') || {};
   const openId = userInfo._openid || '';
 
   // 时间部分：当前时间戳转36进制，约8位

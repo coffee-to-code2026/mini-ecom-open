@@ -58,7 +58,6 @@ export const addressEditor = {
   resolve: (result) => {
     const allPromise = [...editorPromise];
     editorPromise = [];
-    console.info('用户保存了地址', result);
     allPromise.forEach(({ resolver }) => resolver(result));
   },
 

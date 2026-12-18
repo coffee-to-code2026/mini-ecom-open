@@ -4,12 +4,12 @@
     <view class="pay-status-icon">
       <t-icon name="check" size="56rpx" color="#4F7D5A" />
     </view>
-    <view class="pay-status-text">支付成功</view>
-    <view class="pay-status-desc">订单已提交，商家会尽快处理</view>
+    <view class="pay-status-text">{{offline ? '模拟支付成功' : '支付成功'}}</view>
+    <view class="pay-status-desc">{{offline ? '模拟交易已完成，未实际扣款' : '订单已提交，商家会尽快处理'}}</view>
   </view>
 
   <view class="pay-summary">
-    <view class="pay-summary-label">微信支付</view>
+    <view class="pay-summary-label">{{offline ? '模拟金额' : '微信支付'}}</view>
     <view class="pay-summary-amount">
       <price
         wx:if="{{totalPaid}}"

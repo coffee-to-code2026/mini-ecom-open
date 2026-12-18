@@ -1,9 +1,12 @@
+import { config } from '../../../../config/index';
+import { storage } from '../../../../services/platform';
 import { createCommentsBatch } from '../../services/comments/createComment';
 import { uploadFile } from '../../../../services/common/upload';
 import Toast from 'tdesign-miniprogram/toast/index';
 
 Page({
   data: {
+    allowVideo: config.useMock,
     serviceRateValue: 5,
     conveyRateValue: 5,
     isAnonymous: false,
@@ -13,14 +16,14 @@ Page({
       height: 218,
       column: 3,
     },
-    isAllowedSubmit: false,
+    isAllowedSubmit: true,
     imageProps: {
       mode: 'aspectFit',
     },
   },
 
   onLoad() {
-    const order = wx.getStorageSync('currentEvaluateOrder');
+    const order = storage.getStorageSync('currentEvaluateOrder');
     if (!order) {
       wx.navigateBack();
       return;
@@ -29,12 +32,14 @@ Page({
     this.order = order;
 
     // 初始化每个商品的评价数据
-    const goodsList = (order.goodsList || []).map((goods) => ({
-      ...goods,
-      goodRateValue: 5,
-      textAreaValue: '',
-      uploadFiles: [],
-    }));
+    const goodsList = (order.goodsList || [])
+      .filter((item) => item.fulfillQuantity !== 0)
+      .map((goods) => ({
+        ...goods,
+        goodRateValue: 5,
+        textAreaValue: '',
+        uploadFiles: [],
+      }));
 
     this.setData({
       goodsList,
@@ -100,25 +105,19 @@ Page({
     wx.showLoading({ title: '提交中...' });
 
     try {
-      const userInfo = wx.getStorageSync('userInfo') || {};
+      const userInfo = storage.getStorageSync('userInfo') || {};
       const userHeadUrl = userInfo.avatarUrl || '';
       const userName = isAnonymous ? '匿名用户' : userInfo.nickName || '';
 
-      const promises = goodsList.map(async (goods, index) => {
+      const promises = goodsList.map(async (goods) => {
         // 1. 上传该商品的图片/视频
         const commentResources = [];
         if (goods.uploadFiles && goods.uploadFiles.length > 0) {
-          const uploadTasks = goods.uploadFiles.map(async (file, fIndex) => {
+          const uploadTasks = goods.uploadFiles.map(async (file) => {
             const isVideo =
               file.type === 'video' ||
               (file.url && file.url.toLowerCase().match(/\.(mp4|mov|avi|m3u8)$/));
-            const ext =
-              file.url.substring(file.url.lastIndexOf('.')) || (isVideo ? '.mp4' : '.jpg');
-            const cloudPath = `comments/${Date.now()}-${index}-${fIndex}-${Math.floor(
-              Math.random() * 1000
-            )}${ext}`;
-
-            const fileRes = await uploadFile(cloudPath, file.url);
+            const fileRes = await uploadFile('comment', file.url);
             const resource = {
               src: fileRes.fileID,
               type: isVideo ? 'video' : 'image',
@@ -126,12 +125,8 @@ Page({
 
             const videoThumb = file.thumbTempFilePath || file.thumb;
             if (isVideo && videoThumb) {
-              const thumbExt = videoThumb.substring(videoThumb.lastIndexOf('.')) || '.jpg';
-              const thumbPath = `comments/covers/${Date.now()}-${index}-${fIndex}-${Math.floor(
-                Math.random() * 1000
-              )}${thumbExt}`;
               try {
-                const thumbRes = await uploadFile(thumbPath, videoThumb);
+                const thumbRes = await uploadFile('comment', videoThumb);
                 resource.coverSrc = thumbRes.fileID;
               } catch (e) {
                 console.error('Cover upload failed', e);

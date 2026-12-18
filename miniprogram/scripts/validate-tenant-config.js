@@ -12,20 +12,19 @@ if (!tenantName) {
   process.exit(1);
 }
 
-const allowedTopLevelKeys = new Set([
-  'app',
-  'cloud',
-  'wechat',
-  'assets',
-  'afterService',
-  'customerService',
-  'features',
-  'invoice',
-  'logistics',
-  'order',
-  'payment',
-  'qrcode',
-]);
+// 校验可下发的公开字段。未知的嵌套配置也必须在写入 runtime.js 前报错。
+const publicFields = {
+  app: ['name', 'description', 'permissionDesc'],
+  api: ['origin', 'tenant', 'mode'],
+  wechat: ['appId', 'projectName', 'projectDescription'],
+  assets: ['cdnBase', 'defaultGoodsDescImages'],
+  afterService: ['returnAddress', 'reasonList'],
+  customerService: ['phone', 'serviceTimeDuration', 'showOnlineChat'],
+  features: ['distributor', 'invoice', 'pickup'],
+  invoice: ['notice', 'taxCodeNotice'],
+  logistics: ['companies'],
+  order: ['shipping'],
+};
 
 function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -74,12 +73,17 @@ function assertNumber(value, fieldPath) {
   }
 }
 
-function validateTopLevelKeys(config, label) {
-  Object.keys(config || {}).forEach((key) => {
-    if (!allowedTopLevelKeys.has(key)) {
-      fail(`${label} contains unsupported top-level key: ${key}`);
-    }
-  });
+function checkFields(value, keys, label) {
+  assertObject(value, label);
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) fail(label + ' contains unsupported field: ' + key);
+  }
+}
+
+function validateFields(config, label) {
+  checkFields(config, Object.keys(publicFields), label);
+  for (const [key, value] of Object.entries(config))
+    checkFields(value, publicFields[key], label + '.' + key);
 }
 
 function validateLogisticsCompanies(companies, label) {
@@ -87,7 +91,7 @@ function validateLogisticsCompanies(companies, label) {
     fail(`${label} must be an array`);
   }
   companies.forEach((company, index) => {
-    assertObject(company, `${label}[${index}]`);
+    checkFields(company, ['name', 'code', 'phone'], `${label}[${index}]`);
     assertString(company.name, `${label}[${index}].name`);
     assertString(company.code, `${label}[${index}].code`);
     assertString(company.phone, `${label}[${index}].phone`);
@@ -108,7 +112,7 @@ function validateReasonList(value, label) {
     fail(`${label} must be an array`);
   }
   value.forEach((item, index) => {
-    assertObject(item, `${label}[${index}]`);
+    checkFields(item, ['id', 'desc'], `${label}[${index}]`);
     assertNumber(item.id, `${label}[${index}].id`);
     assertString(item.desc, `${label}[${index}].desc`);
   });
@@ -121,9 +125,6 @@ function validateTenantConfig(config, label) {
   assertString(config.app.name, `${label}.app.name`);
   assertString(config.app.description, `${label}.app.description`);
   assertString(config.app.permissionDesc, `${label}.app.permissionDesc`);
-
-  assertObject(config.cloud, `${label}.cloud`);
-  assertString(config.cloud.envId, `${label}.cloud.envId`);
 
   assertObject(config.wechat, `${label}.wechat`);
   assertString(config.wechat.appId, `${label}.wechat.appId`);
@@ -138,7 +139,11 @@ function validateTenantConfig(config, label) {
   );
 
   assertObject(config.afterService, `${label}.afterService`);
-  assertObject(config.afterService.returnAddress, `${label}.afterService.returnAddress`);
+  checkFields(
+    config.afterService.returnAddress,
+    ['name', 'phone', 'address'],
+    `${label}.afterService.returnAddress`
+  );
   assertString(config.afterService.returnAddress.name, `${label}.afterService.returnAddress.name`);
   assertString(
     config.afterService.returnAddress.phone,
@@ -171,31 +176,53 @@ function validateTenantConfig(config, label) {
   validateLogisticsCompanies(config.logistics.companies, `${label}.logistics.companies`);
 
   assertObject(config.order, `${label}.order`);
-  assertObject(config.order.shipping, `${label}.order.shipping`);
+  checkFields(
+    config.order.shipping,
+    ['defaultFee', 'freeShippingThreshold'],
+    `${label}.order.shipping`
+  );
   assertNumber(config.order.shipping.defaultFee, `${label}.order.shipping.defaultFee`);
   assertNumber(
     config.order.shipping.freeShippingThreshold,
     `${label}.order.shipping.freeShippingThreshold`
   );
 
-  assertObject(config.payment, `${label}.payment`);
-  assertString(config.payment.workflowName, `${label}.payment.workflowName`);
-  assertString(config.payment.refundWorkflowName, `${label}.payment.refundWorkflowName`);
-
-  assertObject(config.qrcode, `${label}.qrcode`);
-  assertString(config.qrcode.page, `${label}.qrcode.page`);
-  assertBoolean(config.qrcode.checkPath, `${label}.qrcode.checkPath`);
-  assertString(config.qrcode.envVersion, `${label}.qrcode.envVersion`);
-  assertNumber(config.qrcode.width, `${label}.qrcode.width`);
-  assertString(config.qrcode.cloudPathPrefix, `${label}.qrcode.cloudPathPrefix`);
+  const { api, wechat } = config;
+  assertObject(api, 'api');
+  assertString(api.origin, 'api.origin');
+  assertString(api.tenant, 'api.tenant');
+  if (!api.tenant.trim() || api.tenant !== api.tenant.trim()) fail('invalid api.tenant');
+  if (!['wechat', 'development'].includes(api.mode)) fail('invalid api.mode');
+  if (!/^https?:\/\/[\w.-]+(?::\d{1,5})?\/?$/.test(api.origin)) fail('invalid api.origin');
+  let site;
+  try {
+    site = new URL(api.origin);
+  } catch (error) {
+    fail('invalid api.origin: ' + error.message);
+  }
+  if (
+    !site.hostname ||
+    site.port === '0' ||
+    site.hostname.split('.').some((part) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))
+  )
+    fail('invalid api.origin');
+  const tourist = wechat.appId === 'touristappid';
+  if (!tourist && !/^wx[0-9a-f]{16}$/i.test(wechat.appId)) fail('invalid wechat.appId');
+  if (tenantName !== 'example' && /^wx0{16}$/i.test(wechat.appId))
+    fail('replace example wechat.appId');
+  if (api.mode === 'wechat' && (tourist || site.protocol !== 'https:'))
+    fail('wechat requires HTTPS and a WeChat AppID');
+  if (tenantName === 'local' && api.mode === 'development' && !tourist)
+    fail('local demo requires touristappid');
 }
 
+if (!/^[a-zA-Z0-9_-]+$/.test(tenantName)) fail('invalid tenant directory');
 if (!fs.existsSync(defaultTenantPath)) {
   fail(`default tenant config not found: ${defaultTenantPath}`);
 }
 
 const defaultTenantConfig = require(defaultTenantPath);
-validateTopLevelKeys(defaultTenantConfig, 'tenants/default/tenant.config.js');
+validateFields(defaultTenantConfig, 'tenants/default/tenant.config.js');
 
 let targetConfig = defaultTenantConfig;
 let targetLabel = 'tenants/default/tenant.config.js';
@@ -206,10 +233,12 @@ if (tenantName !== 'default') {
     fail(`tenant config not found: ${tenantPath}`);
   }
   const tenantOverrideConfig = require(tenantPath);
-  validateTopLevelKeys(tenantOverrideConfig, `tenants/${tenantName}/tenant.config.js`);
+  validateFields(tenantOverrideConfig, `tenants/${tenantName}/tenant.config.js`);
   targetConfig = deepMerge(defaultTenantConfig, tenantOverrideConfig);
   targetLabel = `tenants/${tenantName}/tenant.config.js (merged)`;
 }
 
 validateTenantConfig(targetConfig, targetLabel);
-console.log(`[validate-tenant-config] ok: ${tenantName}`);
+module.exports = targetConfig;
+if (require.main === module)
+  process.stdout.write('[validate-tenant-config] ok: ' + tenantName + '\n');

@@ -34,13 +34,15 @@ function imageMogr(url, options) {
   if (!isString(url) || !url) return '';
 
   if (
+    url.indexOf('/assets/mock/') !== -1 ||
+    url.indexOf('/uploads/') !== -1 ||
+    url.indexOf('http://usr/') === 0 ||
     url.indexOf('qlogo.cn') !== -1 ||
     url.indexOf('wxfile://') === 0 ||
     url.indexOf('http://tmp/wx') === 0 ||
-    url.indexOf('cloud://') === 0 ||
     url.indexOf('imageMogr2') !== -1
   ) {
-    //qlogo.cn域名、本地图片、云存储图片不做转换
+    //qlogo.cn域名、本地图片、上传图片不做转换
     return url;
   } //强制转https
 

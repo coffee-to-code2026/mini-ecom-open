@@ -32,5 +32,8 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Generate local API configuration
+        run: npm run sync:tenant -- default
+
       - name: Run Repository Checks
         run: npm run check

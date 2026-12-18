@@ -22,6 +22,7 @@
 
       <t-input
         label="商品价格"
+        disabled="{{formData.specList.length > 0}}"
         placeholder="0.00"
         type="number"
         value="{{formData.minSalePrice}}"
@@ -41,7 +42,8 @@
         <view slot="suffix">元</view>
       </t-input>
       <t-input
-        label="初始库存"
+        label="库存"
+        disabled="{{formData.specList.length > 0}}"
         placeholder="0"
         type="number"
         value="{{formData.spuStockQuantity}}"
@@ -192,7 +194,7 @@
   </view>
 
   <!-- SKU 列表 (当有规格时显示) -->
-  <view class="card" wx:if="{{formData.skuList.length > 0}}">
+  <view class="card" wx:if="{{formData.specList.length && formData.skuList.length}}">
     <view class="card-title">规格明细 (SKU)</view>
     <view class="sku-list">
       <view class="sku-header">

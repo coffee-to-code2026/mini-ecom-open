@@ -7,7 +7,8 @@ import {
 } from '../../../services/order/orderConfig';
 import { formatTime } from '../../../utils/util';
 import { fetchServiceDetail, getAfterServiceButtons } from '../services/afterService';
-import { runtimeConfig } from '../../../config/index';
+import { releaseProofs } from '../../../services/order/afterSales';
+import { config, runtimeConfig } from '../../../config/index';
 
 const formatSpecs = (goods) => {
   if (!goods) return '';
@@ -33,6 +34,7 @@ const RETURN_ADDRESS =
 
 Page({
   data: {
+    simulatedPayment: config.simulatedPayment,
     pageLoading: true,
     serviceRaw: {},
     service: {},
@@ -54,6 +56,11 @@ Page({
     this.init();
   },
 
+  onUnload() {
+    this.unloaded = true;
+    releaseProofs(this.data.serviceRaw);
+  },
+
   onShow() {
     // 当从其他页面返回，并且 backRefresh 被置为 true 时，刷新数据
     if (!this.data.backRefresh) return;
@@ -64,18 +71,22 @@ Page({
   // 页面刷新，展示下拉刷新
   handlePullDownRefresh(e) {
     const { callback } = e.detail;
-    return this.fetchServiceData().then(() => callback && callback());
+    return this.init().finally(() => callback && callback());
   },
 
   init() {
     this.setData({ pageLoading: true });
-    this.fetchServiceData().then(() => {
-      this.setData({ pageLoading: false });
-    });
+    return this.fetchServiceData()
+      .catch((error) => wx.showToast({ title: error.message, icon: 'none' }))
+      .finally(() => {
+        this.setData({ pageLoading: false });
+      });
   },
 
   fetchServiceData() {
     return fetchServiceDetail(this.rightsNo).then((serviceRaw) => {
+      if (this.unloaded) return releaseProofs(serviceRaw);
+      releaseProofs(this.data.serviceRaw);
       // 适配订单级售后数据模型
       const rawGoodsList = Array.isArray(serviceRaw.goods)
         ? serviceRaw.goods
@@ -114,7 +125,7 @@ Page({
         status: serviceRaw.status,
         statusIcon: this.getStatusIcon(serviceRaw),
         statusName: this.getStatusName(serviceRaw.status),
-        statusDesc: this.getStatusDesc(serviceRaw.status),
+        statusDesc: this.getStatusDesc(serviceRaw.status, serviceRaw.type),
         amount: serviceRaw.amount,
         goodsList,
         orderNo: serviceRaw.orderNo,
@@ -214,7 +225,7 @@ Page({
       : [];
     const goods = rawGoodsList[index];
     if (!goods) return;
-    wx.navigateTo({ url: `/pages/goods/details/index?skuId=${goods.skuId}` });
+    wx.navigateTo({ url: `/pages/goods/details/index?spuId=${goods.spuId}&skuId=${goods.skuId}` });
   },
 
   handleServiceNoCopy() {
@@ -259,9 +270,10 @@ Page({
     }
   },
 
-  getStatusDesc(status) {
+  getStatusDesc(status, type) {
     if (status === AfterServiceStatus.TO_AUDIT) return '等待商家审核';
-    if (status === AfterServiceStatus.THE_APPROVED) return '商家已同意，请尽快退货';
+    if (status === AfterServiceStatus.THE_APPROVED)
+      return type === ServiceType.RETURN_GOODS ? '商家已同意，请尽快退货' : '商家已同意，等待退款';
     if (status === AfterServiceStatus.COMPLETE) return '退款已完成';
     if (status === AfterServiceStatus.CLOSED) return '售后单已关闭';
     if (status === AfterServiceStatus.REFUND_ABNORMAL) return '退款异常/关闭，请联系客服';

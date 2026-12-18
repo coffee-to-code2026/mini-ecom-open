@@ -1,74 +1,26 @@
 # 二次开发约束
 
-## 先判断改动归属
+## 本地入口
 
-新增需求前，先判断它属于哪一层：
+按[快速开始](../README.md#rocket-快速开始5-步跑通-demo)启动 API 与 PostgreSQL 17，再在小程序目录执行 `npm run sync:tenant -- default`。微信开发者工具导入仓库根目录并构建 npm。
 
-- 租户稳定配置：放 `tenants/<tenant>/tenant.config.js`
-- 运营数据：放 CloudBase 数据库
-- 公共业务能力：直接进开源主干
-- 客户专属功能：优先做功能开关，其次再考虑独立模块
+- 公共配置保存在 [default](../tenants/default/tenant.config.js)。`default` 使用游客 AppID、开发登录、租户 local 和 http://127.0.0.1:3100。
+- 商户差异配置放在私有的 `tenants/<tenant>/tenant.config.js`。按[模板说明](../tenants/example/README.md)配置站点、身份模式和租户。服务端独立持有数据库连接、签名密钥和微信凭据。
+- 仅目录名为 `local`、游客 AppID 且为 development 的组合生成离线体验。它使用独立快照，HTTP 故障时页面提示重试。API 模式的订单、地址、购物车均由后端维护。
 
-## 不允许的做法
+## 从页面到数据库
 
-- 不要把 `home_config` 和 `store` 搬回本地配置
-- 不要把品牌、工作流、地址、电话继续硬编码到页面或云函数源码
-- 不要直接手改生成文件
-- 不要用长期业务分支维护客户差异
-- 不要让客户端决定支付金额或退款上限
+1. 页面负责交互、输入、加载与重试，注册路由使用 [app.template.json](../miniprogram/app.template.json)。主包业务放在 [services](../miniprogram/services/)，分包业务放在相应分包的 services 目录。
+2. [platform.js](../miniprogram/services/platform.js) 提供公开客户端、登录会话、开发账号和页面间传值。公开商品及评论调用 `api`，受保护接口先取得 `await shop()`。切换身份清空内存数据，重新读取个人信息及权限。请求封装见 [API 客户端](../miniprogram/services/api/index.js)。
+3. 在 [backend/src](../backend/src/) 修改控制器、DTO 和 Service。服务端从会话取身份和租户，管理接口要求店长权限。新增运营数据同步更新 [Prisma 模型](../backend/prisma/schema.prisma)、迁移及[模型说明](../DATA_MODELS.md)。首页和门店由 PostgreSQL 存储。开发样本放在 [data/demo](../data/demo/)，静态图片放在 [assets/mock](../miniprogram/assets/mock/)。
+4. 根据影响运行[后端定向验证](../backend/README.md#配置与验证)。在小程序目录运行 `npm run service-boundary:check` 检查主包、分包、配置、安装清单及已构建依赖。Git 工作区运行 `npm run tenant-boundary:check`。源码压缩包可在命令后加 `--` 和相对仓库根目录的公开文件路径，按指定范围核对。
 
-## 云函数拆分规则
+## 交易和图片
 
-- 管理端功能无论读写，都放在 `adminManage*` 云函数
-- 普通用户侧写操作，放在 `manage*` 云函数
-- 普通用户侧读操作，优先放在 `miniprogram/services/`
-- `app.js` 和 `pages/` 不直接访问 `wx.cloud.callFunction`、`wx.cloud.database` 或 `cloudModels`
-- 只有调用微信 OpenAPI、工作流、定时器或其他前端无法安全完成的能力，才保留独立云函数
+- 价格、库存、运费和可退款金额由服务端计算，数据库和 HTTP 使用整数分。结算用 `shipping()` 预览运费。直接购买只传 SKU、数量与单价，购物车结算另附对应行的 cartId。重试同一笔提交沿用 submissionId。
+- 开发环境以查单金额模拟支付，退出后可从待支付订单继续。发货前整单退款含运费，部分退款后按剩余数量履约。退回商品按每个 SKU 的可售数量回补。详见[售后与库存方案](./ARCHITECTURE.md#售后与库存方案-a)。
+- 头像、商品与评价使用公开路径，保存前还原为相对路径。售后凭证只保存 key，详情使用鉴权接口读取，使用完释放图片内存。微信正式支付、退款、手机号、推广码和轨迹见[第五阶段计划](./plans/计划-20261217T062352-自建后端迁移.md)。
 
-当前允许的特殊云函数类型：
+## 新增配置
 
-- 登录：`login`
-- 下单/支付/回调：`createOrder`、`unifiedOrder`、`paymentCallback`、`refundCallback`
-- 平台能力：`generateQRCode`、`getLogisticsTrack`
-- 定时器：`cancelOrderTimer`、`confirmReceiptTimer`
-
-如果新增一个云函数既不是管理端，也不是上面的特殊类型，默认应该优先考虑合并进现有 `manage*` 体系。
-
-仓库已内置 `npm run cloudfunctions:check`，会校验当前 `cloudfunctions/` 目录是否满足这套命名约定。
-仓库也已内置 `npm run service-boundary:check`，会校验页面层和 `app.js` 没有绕过 service 直接访问 CloudBase。
-
-## 新增配置项时的规则
-
-如果要新增 tenant 配置：
-
-1. 先加到 `tenants/default/tenant.config.js`
-2. 再补 `tenants/example/tenant.config.js`
-3. 更新 `miniprogram/scripts/validate-tenant-config.js`
-4. 更新 `miniprogram/scripts/sync-tenant-static.js`
-5. 如果云函数要用，再生成对应 `config.private.js`
-6. 更新文档
-
-## 新增运营数据时的规则
-
-如果新增的是运营数据集合：
-
-- 在 `DATA_MODELS.md` 记录字段
-- 在 `docs/CLOUDBASE_SETUP.md` 记录初始化要求
-- 如适合模板化，补一份 `cloudbase/bootstrap/*.example.json`
-
-## 订单与支付的硬约束
-
-- 价格、库存、运费必须以服务端计算为准
-- 订单创建阶段不得信任客户端汇总金额
-- 支付阶段不得信任客户端传入金额
-- 退款阶段不得超过支付回调写入的 `wechatPayInfo.totalFee`
-
-## 推荐的扩展方式
-
-- 新租户：新增 `tenants/<tenant>/tenant.config.js`
-- 新功能开关：放在 `features`
-- 新售后品牌差异：放在 `afterService`
-- 新发票规则/提示：放在 `features.invoice` 和 `invoice`
-- 新资源兜底：放在 `assets`
-- 新支付/二维码参数：放在 `payment` / `qrcode`
-- 新运营页面数据：走 CloudBase 集合，不走本地配置
+在 default 和 example 中描述公开配置及差异，更新[字段校验](../miniprogram/scripts/validate-tenant-config.js)与[运行配置生成](../miniprogram/scripts/sync-tenant-static.js)，执行 `npm run tenant:check` 并重新同步。生成物包括根目录 project.config.json 与小程序内的 app.json、sitemap.json、config/runtime.js。新增服务端参数和启动方式记录在[后端说明](../backend/README.md)。

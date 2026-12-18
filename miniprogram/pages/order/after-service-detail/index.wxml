@@ -46,7 +46,7 @@
             title=""
             t-class="t-class-wrapper-first-child"
             t-class-description="label"
-            description="说明：微信退款后，可以在微信支付账单查询，实际退款到时间可能受到银行处理时间的影响有一定延时，可以稍后查看"
+            description="{{simulatedPayment ? '本次为模拟退款，金额仅用于本地核对。' : '请根据原支付渠道的退款记录核对到账情况。'}}"
           />
         </block>
       </view>

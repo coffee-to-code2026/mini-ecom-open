@@ -62,11 +62,15 @@
   <!-- 底部按钮 -->
   <view class="bottom-fixed">
     <view class="btn-wrap">
-      <view class="wx-address-btn" bindtap="handleWXAddress" wx:if="{{addressList.length < 20}}">
+      <view
+        class="wx-address-btn"
+        bindtap="handleWXAddress"
+        wx:if="{{!offline && addressList.length < 20}}"
+      >
         <t-icon name="location" size="36rpx" color="#202421" />
         <text>微信地址导入</text>
       </view>
-      <view class="wx-address-btn btn-disabled" wx:else>
+      <view class="wx-address-btn btn-disabled" wx:elif="{{!offline}}">
         <t-icon name="location" size="36rpx" color="#9aa19a" />
         <text>微信地址导入</text>
       </view>

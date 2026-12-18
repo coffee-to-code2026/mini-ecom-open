@@ -21,13 +21,7 @@ Page({
     wx.showLoading({ title: '保存中' });
 
     try {
-      // 1. 更新本地缓存
-      const userInfo = wx.getStorageSync('userInfo') || {};
-      const newUserInfo = { ...userInfo, nickName };
-      wx.setStorageSync('userInfo', newUserInfo);
-
-      // 2. 更新到云数据库
-      await updateUserInfo();
+      await updateUserInfo({ nickName });
 
       wx.hideLoading();
       Toast({ context: this, selector: '#t-toast', message: '保存成功' });

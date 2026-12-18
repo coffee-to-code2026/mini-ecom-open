@@ -1,0 +1,37 @@
+name: mini-ecom
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: mini_ecom
+      POSTGRES_DB: mini_ecom_dev
+      POSTGRES_PASSWORD: ${ECOM_DB_PASSWORD:?Set ECOM_DB_PASSWORD to a URL-safe local password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mini_ecom -d mini_ecom_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      TENANT_ID: local
+      SHIPPING_FEE_CENTS: "${SHIPPING_FEE_CENTS-1000}"
+      FREE_SHIPPING_THRESHOLD_CENTS: "${FREE_SHIPPING_THRESHOLD_CENTS-9900}"
+      UPLOAD_DIR: /app/uploads
+      DATABASE_URL: postgresql://mini_ecom:${ECOM_DB_PASSWORD:?Set ECOM_DB_PASSWORD}@db:5432/mini_ecom_dev
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - "127.0.0.1:3100:3100"
+volumes:
+  pgdata:
+  uploads:

@@ -1,90 +1,55 @@
-const app = getApp();
+import { api, demo, shop } from '../platform';
 
-// 获取购物车列表
 export async function fetchCartList(openId) {
-  console.log('fetchCartList: ', openId);
-  const res = await app.cloudModels.cart.list({
-    filter: {
-      where: {
-        $and: [{ _openid: { $eq: openId } }],
-      },
-    },
-    getCount: true,
-  });
-  console.log('fetchCartList: ', res);
-  return res?.data?.records || [];
-}
-
-// 添加商品到购物车
-export async function addCart(_openId, goods) {
-  const res = await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
-      action: 'add',
-      payload: { goods },
-    },
-  });
-
-  if (!res.result || !res.result.success) {
-    throw new Error(res.result?.message || '加入购物车失败');
+  if (demo) {
+    const { data } = await demo.models.cart.list({
+      filter: { where: { _openid: { $eq: openId } } },
+    });
+    return data.records;
   }
+  const items = await (await shop()).cart();
+  return items.map((item) => ({
+    ...item,
+    _id: item.id,
+    thumb: api.imageUrl(item.thumb),
+    price: item.priceCents / 100,
+  }));
 }
 
-// 选择/取消选择商品
-export async function selectGoods(openId, spuId, skuId, isSelected) {
-  console.log('selectGoods', spuId, skuId, isSelected);
-  await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
+export async function addCart(_openId, goods) {
+  if (demo) return demo.run('manageCart', { action: 'add', payload: { goods } });
+  return (await shop()).addCart(goods.skuId, Number(goods.quantity));
+}
+
+export async function selectGoods(_openId, spuId, skuId, isSelected) {
+  if (demo)
+    return demo.run('manageCart', {
       action: 'updateSelection',
       payload: { spuId, skuId, isSelected },
-    },
-  });
+    });
+  return (await shop()).updateCart(skuId, { isSelected });
 }
 
-// 全选/取消全选
-export async function selectAllGoods(openId, isSelected) {
-  console.log('selectAllGoods', isSelected);
-  await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
-      action: 'selectAll',
-      payload: { isSelected },
-    },
-  });
+export async function selectAllGoods(_openId, isSelected) {
+  if (demo) return demo.run('manageCart', { action: 'selectAll', payload: { isSelected } });
+  return (await shop()).selectAll(isSelected);
 }
 
-// 修改数量
-export async function changeQuantity(openId, spuId, skuId, quantity) {
-  console.log('changeQuantity', spuId, skuId, quantity);
-  await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
+export async function changeQuantity(_openId, spuId, skuId, quantity) {
+  if (demo)
+    return demo.run('manageCart', {
       action: 'updateQuantity',
       payload: { spuId, skuId, quantity },
-    },
-  });
+    });
+  return (await shop()).updateCart(skuId, { quantity: Number(quantity) });
 }
 
-// 删除商品
-export async function deleteGoods(openId, spuId, skuId) {
-  console.log('deleteGoods', spuId, skuId);
-  await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
-      action: 'delete',
-      payload: { spuId, skuId },
-    },
-  });
+export async function deleteGoods(_openId, spuId, skuId) {
+  if (demo) return demo.run('manageCart', { action: 'delete', payload: { spuId, skuId } });
+  return (await shop()).removeCart(skuId);
 }
 
-// 清空失效商品
-export async function clearInvalidGoods(_openId) {
-  console.log('clearInvalidGoods');
-  await wx.cloud.callFunction({
-    name: 'manageCart',
-    data: {
-      action: 'clearInvalid',
-    },
-  });
+export async function clearInvalidGoods() {
+  if (demo) return demo.run('manageCart', { action: 'clearInvalid' });
+  return (await shop()).clearInvalid();
 }
