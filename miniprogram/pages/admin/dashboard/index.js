@@ -13,7 +13,7 @@ Page({
       { title: '库存管理', url: '/pages/admin/stock/index', icon: 'shop' },
       { title: '分类管理', url: '/pages/admin/category/index', icon: 'menu' },
       {
-        title: '订单发货',
+        title: '订单管理',
         url: '/pages/admin/order/list/index',
         icon: { name: 'deliver', prefix: 'wr' },
       },

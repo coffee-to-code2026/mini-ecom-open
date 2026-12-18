@@ -1,6 +1,6 @@
 # 本地商城后端
 
-NestJS 通过 Prisma 访问 PostgreSQL 17。服务支持商品目录、登录、资料、地址、购物车、商家维护、图片上传、分销申请与审核、提交订单、模拟支付、履约、售后退款、评价和经营报表。本地示例使用 [8 份公开数据](../data/demo/) 和 [18 张 PNG](../miniprogram/assets/mock/)。小程序默认访问本机 API，用户可按[快速开始](../README.md#rocket-快速开始5-步跑通-demo)切换买家与店长。
+NestJS 通过 Prisma 访问 PostgreSQL 17。服务支持商品目录、登录、资料、地址、购物车、商家维护、图片上传、分销申请与审核、提交订单、人工转账核款、模拟支付、履约、售后退款、评价和经营报表。本地示例使用 [8 份公开数据](../data/demo/) 和 [18 张 PNG](../miniprogram/assets/mock/)。小程序默认访问本机 API，用户可按[快速开始](../README.md#rocket-快速开始5-步跑通-demo)切换买家与店长。
 
 启动后打开 [Swagger](http://127.0.0.1:3100/docs) 试用接口，或直接查看[商品列表](http://127.0.0.1:3100/api/v1/goods)和[冷萃详情](http://127.0.0.1:3100/api/v1/goods/mock-spu-coldbrew)。OpenAPI 文档位于 `/docs-json`。
 
@@ -85,7 +85,15 @@ pg_ctl -D "$ECOM_PG/pgdata" -l "$ECOM_PG/postgres.log" -o "-k '$ECOM_PG' -p 5543
 
 验证分销时先由买家乙调用 `POST /distribution/apply`，店长在 `GET /admin/distributors` 找到其用户 id 和 applicationId，向 `POST /admin/distributors/{id}/review` 提交 applicationId 和 `status=APPROVED`。买家甲在 `PUT /distribution/referrer` 传买家乙的用户 ID 作为 referrerId。此后买家甲的新单在店长详情中显示当时的推荐人。开发环境可按 ID 指定来源，正式微信推广码按迁移方案第五阶段接入。
 
-### 支付、履约与退款
+### 固定收款码与人工核款
+
+按[升级步骤](#从已有版本升级)执行迁移、生成客户端并重启后端。将固定收款码保存为后端 `UPLOAD_DIR` 根目录的 `transfer.png`（PNG，最大 5 MiB）。`npm run local` 使用仓库下的 `.local/project-resources/dev/uploads/transfer.png`。独立验收实例使用自身的上传目录。开发登录允许切换店长，验收时仅使用测试码和测试图片。
+
+- 在同一目录准备完整的新文件，再用重命名原子替换。新订单自动使用新码。旧订单使用下单时保存的版本。移走文件后开发环境新单恢复模拟支付，正式环境缺码时暂停新单创建并提示买家。收款码和截图仅通过登录接口读取，避免提交到仓库。
+- 买家下单后在订单详情核对应付和收款方，复制订单号作为备注，付款后在一小时内选择一张截图并提交。待核款期间保留库存。已转账但未及时提交时请联系商家核实，避免重复付款。
+- 店长打开「商家工作台 → 订单管理 → 待核款」，查看付款截图并核对实际入账。足额到账后点「确认到账」，订单进入待发货或待提货。仅在确认未收到款时选择「未到账关单」释放库存。金额不符、延迟到账和转账售后请联系对方核实。接口和状态见[人工转账核款](../docs/ARCHITECTURE.md#人工转账核款)。
+
+### 模拟支付、履约与退款
 
 以下接口以 `/api/v1` 为前缀。用上一节结果中的 orderId 替换路径里的 :id。开发和测试环境使用模拟资金，金额取自本地订单，模拟结果进入支付、退款及通知记录。
 

@@ -23,6 +23,7 @@ Page({
     tabs: [
       { key: OrderStatus.ALL, text: '全部' },
       { key: OrderStatus.PENDING_PAYMENT, text: '待付款', info: '' }, // info 为订单数量
+      ...(!config.useMock ? [{ key: OrderStatus.PENDING_REVIEW, text: '待核款', info: '' }] : []),
       { key: OrderStatus.PENDING_DELIVERY, text: '待发货', info: '' },
       { key: OrderStatus.PENDING_RECEIPT, text: '待收货', info: '' },
       { key: OrderStatus.COMPLETE, text: '已完成', info: '' },
@@ -120,6 +121,7 @@ Page({
             orderNo: order.orderNo,
             status: order.status,
             statusDesc: getOrderStatusDesc(order.status, order.deliveryType),
+            amountLabel: order.orderSummary.isPaid === false ? '应付' : '实付',
             totalPayAmount: order.orderSummary.totalPayAmount, // 订单支付金额
             totalSalePrice: order.orderSummary.totalSalePrice, // 订单总金额
             createTime: order.createdAt,
@@ -146,7 +148,8 @@ Page({
                 order.status,
                 hasAfterService,
                 order.isCommented,
-                hasAfterServiceInProgress
+                hasAfterServiceInProgress,
+                order.manualTransfer
               ) || [],
           };
         });
@@ -210,6 +213,7 @@ Page({
 
   handleOrderCardTap(e) {
     const { order } = e.currentTarget.dataset;
+    this.setData({ backRefresh: true });
     wx.navigateTo({
       url: `/pages/order/order-detail/index?orderId=${order.orderId}`,
     });
@@ -233,6 +237,10 @@ Page({
       wx.hideLoading();
 
       // 2. 调用 requestPayment 唤起支付
+      if (paymentParams.manualTransfer) {
+        this.setData({ backRefresh: true });
+        return wx.navigateTo({ url: '/pages/order/order-detail/index?orderId=' + order.orderId });
+      }
       await requestPayment({
         ...paymentParams,
       });

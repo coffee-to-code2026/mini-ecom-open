@@ -4,7 +4,7 @@ const { createClient } = require('../../miniprogram/services/api');
 const { cosThumb } = require('../../miniprogram/utils/image');
 const origin = 'http://127.0.0.1:3100';
 
-function fakeClient(onConflict) {
+function fakeClient(onConflict, onCatalogChange) {
   const calls = [];
   const notices = [];
   const previews = [];
@@ -15,7 +15,7 @@ function fakeClient(onConflict) {
     showToast: ({ title }) => notices.push(title),
     previewImage: (args) => previews.push(args),
   };
-  const api = createClient({ origin, tenant: 'local', wx, onConflict });
+  const api = createClient({ origin, tenant: 'local', wx, onConflict, onCatalogChange });
   async function take(path) {
     await new Promise((resolve) => setImmediate(resolve));
     const req = calls.shift();
@@ -157,6 +157,86 @@ test('重登失败后清空会话，写操作仍返回最初的 401', async () =
   assert.equal(error.status, 401);
   assert.equal(error.loginError.status, 503);
   await assert.rejects(api.profile(), { status: 401 });
+});
+
+test('仅影响公开目录的成功写操作触发本机失效', async () => {
+  let count = 0;
+  const { api, start, take, respond } = fakeClient(undefined, () => count++);
+  await start();
+  for (const [method, ...args] of [
+    ['saveHome', {}],
+    ['addCategory', 1, {}],
+    ['updateCategory', 1, 'c', {}],
+    ['deleteCategory', 1, 'c'],
+    ['addGoods', {}],
+    ['updateGoods', 'p', {}],
+    ['deleteGoods', 'p'],
+    ['addStock', 's', 1],
+    ['createOrder', {}],
+    ['cancelOrder', 'o'],
+    ['reviewTransfer', 'o', false],
+    ['refundAfterSale', 'r'],
+  ]) {
+    const before = count;
+    const write = api[method](...args);
+    assert.equal(count, before);
+    respond(await take(), 200, {});
+    await write;
+    assert.equal(count, before + 1, method);
+  }
+  const failed = api.addStock('s', 1);
+  respond(await take(), 403);
+  await assert.rejects(failed, { status: 403 });
+  const cart = api.addCart('s');
+  respond(await take(), 200, {});
+  await cart;
+  assert.equal(count, 12);
+});
+
+test('站点版本跟随 HTTP 响应，忽略上传、网络失败及换站前的响应', async () => {
+  const { api, take } = fakeClient();
+  const image = '/assets/mock/goods.png';
+  const version = '1234567890abcdef';
+  const header = { 'X-Mock-ASSETS-Version': version };
+  const versioned = origin + image + '?v=' + version;
+  const login = api.login('buyer-a');
+  (await take('auth/dev-login')).success({
+    statusCode: 201,
+    header,
+    data: { tenant: 'local', user: { id: 'buyer-a' }, accessToken: 'a' },
+  });
+  await login;
+  assert.equal(api.imageUrl(image), versioned);
+  for (const path of [image + '?x=1', '/uploads/avatar/x.png', '/uploads/catalog/x.png']) {
+    assert.equal(api.imageUrl(path), origin + path);
+  }
+  for (const path of ['https://cdn.test/a.png', '/api/v1/files/evidence/key']) {
+    assert.equal(api.imageUrl(path), path);
+  }
+  const upload = api.upload('avatar', 'test.png');
+  (await take('files/avatar')).success({ statusCode: 201, data: '{}' });
+  await upload;
+  const offline = api.storefront();
+  (await take('home')).fail({ errMsg: 'offline' });
+  await assert.rejects(offline, { code: 'NETWORK_ERROR' });
+  assert.equal(api.imageUrl(image), versioned);
+  for (const invalid of [undefined, { 'x-mock-assets-version': version.toUpperCase() }]) {
+    const profile = api.profile();
+    (await take('users/me')).success({ statusCode: 200, header: invalid, data: {} });
+    await profile;
+    assert.equal(api.imageUrl(image), origin + image);
+    const denied = api.storefront();
+    (await take('home')).success({ statusCode: 500, header, data: {} });
+    await assert.rejects(denied, { status: 500 });
+    assert.equal(api.imageUrl(image), versioned);
+  }
+  const late = api.storefront();
+  const old = await take('home');
+  api.switchTenant(origin, 'next');
+  api.switchTenant(origin, 'local');
+  old.success({ statusCode: 200, header, data: {} });
+  await assert.rejects(late, { code: 'SESSION_CHANGED' });
+  assert.equal(api.imageUrl(image), origin + image);
 });
 
 test('预览与缩略图保留 API 路径、协议和已有 COS 行为', () => {

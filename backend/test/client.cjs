@@ -13,7 +13,13 @@ function network() {
         headers: { ...header, 'content-type': 'application/json' },
         body: method === 'GET' ? undefined : JSON.stringify(data),
       })
-        .then(async (r) => success({ statusCode: r.status, data: await r.json() }))
+        .then(async (r) =>
+          success({
+            statusCode: r.status,
+            header: Object.fromEntries(r.headers),
+            data: await r.json(),
+          })
+        )
         .catch(fail);
     },
     uploadFile({ url, name, header, filePath, success, fail }) {

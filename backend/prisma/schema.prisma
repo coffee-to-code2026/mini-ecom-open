@@ -176,6 +176,7 @@ model UserInfo {
   comments          Comment[]
   orders            Order[]
   tradeImages       TradeImage[]
+  reviewedTransfers ManualTransfer[]
 
   @@unique([tenant, identity])
   @@index([tenant, appliedAt, id])
@@ -256,6 +257,7 @@ model Order {
   logistics            Json?
   isCommented          Boolean     @default(false)
   payment              Payment?
+  transfer             ManualTransfer?
   afterSale            AfterSale?
   comments             Comment[]
 
@@ -286,6 +288,29 @@ model OrderItem {
   @@unique([orderId, position])
   @@index([skuId])
   @@map("order_item")
+}
+
+model TransferCode {
+  hash      String           @id
+  png       Bytes
+  transfers ManualTransfer[]
+
+  @@map("transfer_code")
+}
+
+model ManualTransfer {
+  orderId     String       @id
+  order       Order        @relation(fields: [orderId], references: [id])
+  codeHash    String
+  code        TransferCode @relation(fields: [codeHash], references: [hash])
+  imageId     String?      @unique
+  image       TradeImage?  @relation(fields: [imageId], references: [id], onDelete: Restrict)
+  submittedAt DateTime?
+  reviewerId  String?
+  reviewer    UserInfo?    @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  reviewedAt  DateTime?
+
+  @@map("manual_transfer")
 }
 
 model Payment {
@@ -386,6 +411,7 @@ model TradeImage {
   mimeType    String
   afterSaleId String?
   afterSale   AfterSale? @relation(fields: [afterSaleId], references: [id], onDelete: Restrict)
+  transfer    ManualTransfer?
 
   @@index([userId])
   @@index([afterSaleId])

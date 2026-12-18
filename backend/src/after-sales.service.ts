@@ -145,6 +145,7 @@ export class AfterSalesService {
     return this.db.$transaction(async (tx) => {
       const { orderId, type, reason, desc, images, items } = body;
       const order = await this.orders.lock(tx, orderId, user.id);
+      if (order.transfer) throw new ConflictException('转账订单的售后请联系商家核实');
       if (order.afterSale) throw new ConflictException('每单只能申请一次售后');
       if (
         !paidStatuses.includes(order.status) ||
@@ -284,6 +285,7 @@ export class AfterSalesService {
 
   refund(id: string, actor: Profile, body: RefundInput) {
     return this.change(id, undefined, [20, 30, 40, 50, 70], async (tx, order, sale) => {
+      if (order.transfer) throw new ConflictException('转账订单不能模拟退款');
       checkFunds(order);
       if (!sale.approvedAmountCents || (sale.type === RETURN && sale.status === 20))
         throw new ConflictException('退款前请先审核并确认退货结果');

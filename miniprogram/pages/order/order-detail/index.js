@@ -4,7 +4,12 @@ import { OrderStatus } from '../../../services/order/orderConfig';
 import Toast from 'tdesign-miniprogram/toast/index';
 import Dialog from 'tdesign-miniprogram/dialog/index';
 import { fetchOrderDetail, cancelOrder, deleteOrder } from '../services/orderDetail';
-import { getPaymentParams } from '../services/payment';
+import {
+  getPaymentParams,
+  transferCodeUrl,
+  uploadTransferProof,
+  submitTransfer,
+} from '../services/payment';
 import { getOrderButtons, getOrderStatusDesc } from '../../../utils/orderHelper';
 import { INVOICE_TYPES, TITLE_TYPES, CONTENT_TYPES } from '../services/invoiceConstants';
 import { config, runtimeConfig } from '../../../config/index';
@@ -16,6 +21,11 @@ Page({
     orderNo: '', // 当前订单短ID
     formatedCreatedAt: '', // 格式化后的创建时间
     orderId: '', // 订单ID，_id
+    transferCode: '',
+    transferError: '',
+    proofPath: '',
+    submitting: false,
+    canTransfer: false,
   },
 
   onLoad(query) {
@@ -41,9 +51,13 @@ Page({
   },
 
   async fetchDetail() {
+    const request = {};
+    this.detailRequest = request;
     try {
       this.setData({ pageLoading: true });
       const order = await fetchOrderDetail(this.data.orderId);
+      if (this.detailRequest !== request) return;
+      this.releaseCode();
       const hasAfterService = (order.goodsList || []).some((g) => g.afterServiceStatus);
       const hasAfterServiceInProgress = (order.goodsList || []).some((g) => {
         const status = Number(g.afterServiceStatus);
@@ -53,7 +67,8 @@ Page({
         order.status,
         hasAfterService,
         order.isCommented,
-        hasAfterServiceInProgress
+        hasAfterServiceInProgress,
+        order.manualTransfer
       );
       order.orderId = order._id;
       this.setData({ orderStatusDesc: getOrderStatusDesc(order.status, order.deliveryType) });
@@ -68,14 +83,22 @@ Page({
         this.setData({ countdownTime: 0 }); // 其他状态不显示倒计时
       }
 
+      const transferPending = order.manualTransfer && order.status === OrderStatus.PENDING_PAYMENT;
+      if (transferPending) order.buttons = [];
       this.setData({
         order: order,
+        transferCode: '',
+        transferError: '',
+        canTransfer: false,
+        proofPath: transferPending ? this.data.proofPath : '',
         pageLoading: false,
         formatedCreatedAt: formatTime(order.createdAt, 'YYYY-MM-DD HH:mm'),
         orderNo: order.orderNo || '', // 订单短ID，展示用
         invoiceDesc: this.getInvoiceDescSummary(order.invoiceData),
       });
+      if (transferPending && this.data.countdownTime > 0) await this.loadTransferCode(request);
     } catch (e) {
+      if (this.detailRequest !== request) return;
       console.error('获取订单详情失败:', e);
       Toast({
         context: this,
@@ -84,6 +107,90 @@ Page({
         icon: 'error-circle',
       });
       this.setData({ pageLoading: false });
+    }
+  },
+
+  async loadTransferCode(request) {
+    try {
+      const url = await transferCodeUrl(this.data.orderId);
+      if (request !== this.detailRequest) return wx.revokeBufferURL(url);
+      this.setData({ transferCode: url, canTransfer: true });
+    } catch (error) {
+      if (request !== this.detailRequest) return;
+      this.setData({
+        transferError: error.message || '收款码加载失败，请下拉刷新',
+        canTransfer: error.status !== 403,
+      });
+    }
+  },
+
+  releaseCode() {
+    if (this.data.transferCode) wx.revokeBufferURL(this.data.transferCode);
+  },
+
+  onUnload() {
+    this.unloaded = true;
+    this.detailRequest = null;
+    this.releaseCode();
+  },
+
+  handleCodeError() {
+    this.releaseCode();
+    this.setData({ transferCode: '', transferError: '收款码无法显示，请联系商家核实' });
+  },
+
+  previewTransferImage(e) {
+    const { url } = e.currentTarget.dataset;
+    wx.previewImage({ urls: [url], current: url });
+  },
+
+  async chooseProof() {
+    if (this.data.submitting) return;
+    try {
+      const { tempFiles } = await wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['album'],
+      });
+      const image = tempFiles[0];
+      if (image.size > 5 * 1024 * 1024) throw new Error('请选择 5 MiB 以内的付款截图');
+      this.proofId = '';
+      this.setData({ proofPath: image.tempFilePath });
+    } catch (error) {
+      if (!error.errMsg?.includes('cancel'))
+        wx.showToast({ title: error.message || error.errMsg || '选择失败', icon: 'none' });
+    }
+  },
+
+  async submitProof() {
+    const { orderId, proofPath, submitting, canTransfer } = this.data;
+    if (!proofPath || submitting || !canTransfer) return;
+    this.setData({ submitting: true });
+    try {
+      // 上传已成功时沿用原图标识，提交回执丢失也能安全重试。
+      if (!this.proofId) this.proofId = await uploadTransferProof(proofPath);
+      const result = await submitTransfer(orderId, this.proofId);
+      if (this.unloaded) return;
+      this.detailRequest = null;
+      this.releaseCode();
+      this.setData({
+        transferCode: '',
+        canTransfer: false,
+        proofPath: '',
+        countdownTime: 0,
+        'order.status': result.status,
+        orderStatusDesc: getOrderStatusDesc(result.status, result.deliveryType),
+      });
+      if (result.status === OrderStatus.PENDING_REVIEW) {
+        wx.showToast({ title: '截图已提交，等待核款', icon: 'none' });
+      }
+      await this.fetchDetail();
+    } catch (error) {
+      if (this.unloaded) return;
+      wx.showToast({ title: error.message || '提交失败，请重试', icon: 'none' });
+      if (error.status === 409) await this.fetchDetail();
+    } finally {
+      if (!this.unloaded) this.setData({ submitting: false });
     }
   },
 
@@ -186,7 +293,9 @@ Page({
     const order = this.data.order;
     wx.showModal({
       title: '取消订单',
-      content: '确定要取消此订单吗？',
+      content: order.manualTransfer
+        ? '已转账请提交截图，切勿取消。确认尚未转账并取消订单？'
+        : '确定要取消此订单吗？',
       success: async (res) => {
         if (res.confirm) {
           try {
@@ -260,6 +369,7 @@ Page({
       wx.hideLoading();
 
       // 2. 调用 requestPayment 唤起支付
+      if (paymentParams.manualTransfer) return this.fetchDetail();
       await requestPayment({
         ...paymentParams,
       });

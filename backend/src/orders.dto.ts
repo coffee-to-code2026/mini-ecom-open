@@ -26,6 +26,7 @@ export const countedStatuses = [
 const statuses = [
   'ALL',
   ...countedStatuses,
+  'PENDING_REVIEW',
   'PAYMENT_TIMEOUT',
   'CANCELED_NOT_PAYMENT',
   'CANCELED_PAYMENT',

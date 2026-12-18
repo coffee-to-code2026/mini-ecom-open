@@ -1,6 +1,7 @@
 export const OrderStatus = {
   ALL: 'ALL', // 全部
   PENDING_PAYMENT: 'PENDING_PAYMENT', // 5 待支付
+  PENDING_REVIEW: 'PENDING_REVIEW', // 转账待核款
   PENDING_DELIVERY: 'PENDING_DELIVERY', // 10 待发货
   PENDING_RECEIPT: 'PENDING_RECEIPT', // 40 待收货
   COMPLETE: 'COMPLETE', // 50 已完成/待评价

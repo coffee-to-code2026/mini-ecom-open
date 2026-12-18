@@ -20,6 +20,15 @@ export async function fetchAdminOrderDetail(orderId) {
   return fulfillment(await (await shop()).adminOrder(orderId));
 }
 
+export async function transferProofUrl(imageId) {
+  const { base64 } = await (await shop()).transferProof(imageId);
+  return wx.createBufferURL(wx.base64ToArrayBuffer(base64));
+}
+
+export async function reviewTransfer(orderId, received) {
+  return (await shop()).reviewTransfer(orderId, received);
+}
+
 export async function shipOrder(payload) {
   if (demo) return demo.admin('Order', 'ship', payload);
   const { orderId, ...body } = payload;

@@ -1,7 +1,12 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Profile } from './auth';
-import { Images } from './files';
+import { codeHash, Images } from './files';
 import { OrdersService, paidStatuses, Tx } from './orders.service';
 import { PrismaService } from './prisma.service';
 import { CommentBatch, Logistics, Remark } from './trade.dto';
@@ -18,13 +23,35 @@ const closedOrders = [
 ];
 
 function consistent(order: LockedOrder) {
-  const { status, payment, payTime, totalPayAmountCents } = order;
+  const { status, payment, payTime, totalPayAmountCents, transfer } = order;
+  const unpaid = !payment && !payTime;
+  if (transfer?.imageId) {
+    if (
+      transfer.image?.userId !== order.userId ||
+      transfer.image.purpose !== 'transfer' ||
+      !transfer.submittedAt
+    )
+      return false;
+    if (status === 'PENDING_REVIEW') return unpaid && !transfer.reviewerId && !transfer.reviewedAt;
+    if (!transfer.reviewerId || transfer.reviewerId === order.userId || !transfer.reviewedAt)
+      return false;
+    if (status === 'CANCELED_NOT_PAYMENT')
+      return unpaid && order.cancelReason === 'TRANSFER_NOT_RECEIVED';
+    if (!paidStatuses.includes(status) || transfer.reviewedAt.getTime() !== payTime?.getTime())
+      return false;
+  } else if (
+    transfer &&
+    (transfer.submittedAt || transfer.reviewedAt || transfer.reviewerId || payment)
+  ) {
+    return false;
+  }
   if (['PENDING_PAYMENT', 'CANCELED_NOT_PAYMENT', 'PAYMENT_TIMEOUT'].includes(status)) {
-    return !payment && !payTime;
+    return unpaid;
   }
   return (
     [...paidStatuses, 'CANCELED_PAYMENT', 'CANCELED_REJECTION'].includes(status) &&
     payment?.amountCents === totalPayAmountCents &&
+    payment.transactionId.startsWith('MANUAL-') === Boolean(transfer) &&
     payment.paidAt.getTime() === payTime?.getTime()
   );
 }
@@ -51,6 +78,7 @@ export class TradeService {
         totalPayAmountCents,
         payTime,
         consistent: consistent(order),
+        ...(order.transfer && { manualTransfer: true }),
         payment: payment && {
           transactionId: payment.transactionId,
           amountCents: payment.amountCents,
@@ -60,33 +88,100 @@ export class TradeService {
     });
   }
 
+  private async buyerTransfer(tx: Tx, id: string, buyer: Profile) {
+    if (buyer.role === 'admin') throw new ForbiddenException('请使用买家身份下单');
+    const order = await this.orders.lock(tx, id, buyer.id);
+    checkFunds(order);
+    if (!order.transfer) throw new ConflictException('该订单不使用转账收款');
+    return { order, transfer: order.transfer };
+  }
+
+  transferCode(id: string, buyer: Profile) {
+    return this.db.$transaction(async (tx) => {
+      const { order, transfer } = await this.buyerTransfer(tx, id, buyer);
+      this.requirePayable(order);
+      const snapshot = await tx.transferCode.findUnique({ where: { hash: transfer.codeHash } });
+      if (!snapshot || codeHash(snapshot.png) !== transfer.codeHash)
+        throw new ConflictException('收款码异常，请联系商家核实，切勿重复转账');
+      return { base64: Buffer.from(snapshot.png).toString('base64') };
+    });
+  }
+
+  submitTransfer(id: string, buyer: Profile, imageId: string) {
+    return this.db.$transaction(async (tx) => {
+      const { order, transfer } = await this.buyerTransfer(tx, id, buyer);
+      if (transfer.imageId === imageId) return this.orders.detail(id, buyer.id, tx);
+      this.requirePayable(order);
+      await this.images.checkTrade(tx, buyer.id, 'transfer', [imageId]);
+      await tx.manualTransfer.update({
+        where: { orderId: id },
+        data: { imageId, submittedAt: new Date() },
+      });
+      await tx.order.update({ where: { id }, data: { status: 'PENDING_REVIEW' } });
+      return this.orders.detail(id, buyer.id, tx);
+    });
+  }
+
+  reviewTransfer(id: string, actor: Profile, received: boolean) {
+    return this.db.$transaction(async (tx) => {
+      const order = await this.orders.lock(tx, id);
+      if (order.userId === actor.id) throw new ForbiddenException('不能审核自己的订单');
+      checkFunds(order);
+      if (!order.transfer?.imageId) throw new ConflictException('订单没有付款凭证');
+      if (order.transfer.reviewedAt) {
+        if (Boolean(order.payment) !== received) throw new ConflictException('订单已核款，请刷新');
+        return this.orders.detail(id, undefined, tx);
+      }
+      if (order.status !== 'PENDING_REVIEW') throw new ConflictException('订单不在待核款状态');
+      const now = new Date();
+      if (received) await this.recordPayment(tx, order, now);
+      else await this.closeUnpaid(tx, order, 'TRANSFER_NOT_RECEIVED', now, false);
+      await tx.manualTransfer.update({
+        where: { orderId: id },
+        data: { reviewerId: actor.id, reviewedAt: now },
+      });
+      return this.orders.detail(id, undefined, tx);
+    });
+  }
+
+  private requirePayable(order: LockedOrder) {
+    if (order.status !== 'PENDING_PAYMENT') throw new ConflictException('订单无法支付，请查单');
+    if (order.createdAt.getTime() < Date.now() - paymentWindow)
+      throw new ConflictException('订单已超过支付时限，已转账请联系商家');
+    if (order.totalPayAmountCents <= 0) throw new BadRequestException('订单金额异常');
+  }
+
+  private async recordPayment(tx: Tx, order: LockedOrder, paidAt: Date) {
+    const transactionId = (order.transfer ? 'MANUAL-' : 'MOCK-') + randomUUID();
+    await tx.payment.create({
+      data: {
+        orderId: order.id,
+        transactionId,
+        amountCents: order.totalPayAmountCents,
+        paidAt,
+        notification: order.transfer
+          ? undefined
+          : {
+              create: { eventId: transactionId, result: 'SUCCESS', processedAt: paidAt },
+            },
+      },
+    });
+    await tx.order.update({
+      where: { id: order.id },
+      data: { status: 'PENDING_DELIVERY', payTime: paidAt },
+    });
+  }
+
   pay(id: string, userId: string, confirm: boolean) {
     return this.db.$transaction(async (tx) => {
       const order = await this.orders.lock(tx, id, userId);
       checkFunds(order);
+      if (order.transfer) throw new ConflictException('转账订单不能模拟支付');
       if (order.payment && confirm) return this.orders.detail(id, userId, tx);
       if (order.status !== 'PENDING_PAYMENT') throw new ConflictException('订单无法支付，请查单');
       if (!confirm) return this.orders.detail(id, userId, tx);
-      const paidAt = new Date();
-      if (order.createdAt.getTime() < paidAt.getTime() - paymentWindow)
-        throw new ConflictException('订单已超过支付时限');
-      if (order.totalPayAmountCents <= 0) throw new BadRequestException('订单金额异常');
-      const transactionId = 'MOCK-' + randomUUID();
-      await tx.payment.create({
-        data: {
-          orderId: id,
-          transactionId,
-          amountCents: order.totalPayAmountCents,
-          paidAt,
-          notification: {
-            create: { eventId: transactionId, result: 'SUCCESS', processedAt: paidAt },
-          },
-        },
-      });
-      await tx.order.update({
-        where: { id },
-        data: { status: 'PENDING_DELIVERY', payTime: paidAt },
-      });
+      this.requirePayable(order);
+      await this.recordPayment(tx, order, new Date());
       return this.orders.detail(id, userId, tx);
     });
   }

@@ -48,7 +48,7 @@
   <view wx:if="{{account}}" class="cell-box">
     <t-cell-group>
       <t-cell title="切换开发账号" note="{{account}}" arrow bind:click="switchAccount" />
-      <t-cell wx:if="{{tenantFeatures.distributor}}" title="设置推荐人" arrow bind:click="editReferrer" />
+      <t-cell wx:if="{{tenantFeatures.distributor}}" title="设置推荐人" arrow bind:click="showUnavailable" />
     </t-cell-group>
   </view>
   <view class="order-group-wrapper">

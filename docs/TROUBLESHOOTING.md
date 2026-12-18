@@ -9,7 +9,7 @@
 
 ### 微信开发者工具白屏 / `app.json` 找不到 `pages`
 
-- 你直接编辑了 `app.json`。规则：**只改 `app.template.json`**，`app.json` 由 `sync:tenant` 生成，且在 `.gitignore` 中。
+- 在仓库根目录的 [app.template.json](../app.template.json) 中修改页面配置。`sync:tenant` 会生成 `miniprogram/app.json`，该文件由 Git 忽略。
 - 复跑：`cd miniprogram && npm run sync:tenant -- <brand>`。
 
 ### 真机预览样式异常 / 图片加载不出
@@ -58,7 +58,7 @@
 
 ### 我加了页面但 sitemap 不收录
 
-- 同步改 `sitemap.template.json`，再 `npm run sync:tenant`。
+- 修改仓库根目录的 [sitemap.template.json](../sitemap.template.json)，再到 `miniprogram/` 执行 `npm run sync:tenant -- <租户目录名>`。
 
 ## 还是没解决？
 

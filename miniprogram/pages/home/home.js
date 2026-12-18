@@ -1,4 +1,4 @@
-import { storage } from '../../services/platform';
+import { catalogResource, storage } from '../../services/platform';
 import { config } from '../../config/index';
 import { fetchHome } from '../../services/home/home';
 import { fetchGoodsListBySpuIds } from '../../services/good/fetchGoods';
@@ -37,57 +37,77 @@ Page({
     pageSize: 10,
   },
 
-  privateData: {
-    tabPageIndexMap: {}, // 每个 Tab 的当前页码（key=tabIndex）
-  },
-
   onShow() {
     this.getTabBar().init();
-    if (this.data.tabList.length) this.fetchHomePageData();
-  },
-
-  onLoad() {
-    this.fetchHomePageData();
+    return this.fetchHomePageData();
   },
 
   onReachBottom() {
-    if (this.data.goodsListLoadStatus === GoodsListLoadStatus.NONE) {
-      this.fetchGoodsList(false);
+    if (
+      !this.loadingHome &&
+      !this.loadingGoods &&
+      this.data.goodsListLoadStatus === GoodsListLoadStatus.NONE
+    ) {
+      return this.fetchGoodsList(false);
     }
   },
 
   onPullDownRefresh() {
-    this.fetchHomePageData();
+    return this.fetchHomePageData(true).finally(() => wx.stopPullDownRefresh());
   },
 
-  async fetchHomePageData() {
-    const that = this; // 保存 this 引用
-    wx.stopPullDownRefresh();
-    that.setData({ pageLoading: true });
+  showHome(home) {
+    if (this.home === home) return;
+    const { swiper, tabList, searchPlaceholder } = home;
+    const selected = this.data.tabList[this.data.selectedTabIndex];
+    const index =
+      selected && tabList[this.data.selectedTabIndex]?.text === selected.text
+        ? this.data.selectedTabIndex
+        : tabList.findIndex((tab) => tab.text === selected?.text);
+    this.home = home;
+    this.setData({
+      tabList,
+      searchPlaceholder,
+      swiperList: swiper,
+      imgSrcs: swiper.map((item) => item.image),
+      pageLoading: false,
+      selectedTabIndex: Math.max(index, 0),
+    });
+    // 配置刷新前可能已有旧分组的商品请求在途。
+    this.loadSequence = (this.loadSequence || 0) + 1;
+    this.loadingGoods = false;
+    this.restoreRecommendations();
+  },
 
+  async fetchHomePageData(force = false) {
+    this.homeSequence = (this.homeSequence || 0) + 1;
+    const sequence = this.homeSequence;
+    const home = catalogResource('home', {}, fetchHome);
+    if (home.data) this.showHome(home.data);
+    if (!this.home) this.setData({ pageLoading: true });
+    this.loadingHome = true;
     try {
-      const { swiper, tabList, searchPlaceholder } = await fetchHome();
-
-      const defaultTabIndex = 0;
-      that.privateData.tabPageIndexMap = { [defaultTabIndex]: 1 };
-
-      that.setData({
-        tabList: tabList || [],
-        searchPlaceholder,
-        swiperList: swiper || [],
-        imgSrcs: (swiper || []).map((item) => (item && item.image) || ''),
-        pageLoading: false,
-        selectedTabIndex: defaultTabIndex,
-      });
-
-      await that.fetchGoodsList(true);
-      if (config.useMock && that.data.goodsList.length) {
+      if (force || !home.fresh) {
+        const result = await home.refresh(force);
+        if (sequence !== this.homeSequence) return;
+        this.showHome(result);
+      }
+      this.loadingHome = false;
+      await this.fetchGoodsList(true, force);
+      if (config.useMock && this.data.goodsList.length) {
         wx.setNavigationBarTitle({ title: '极简电商 · 离线体验' });
       }
-    } catch (err) {
-      console.error('loadHomePage error:', err);
-      that.setData({ pageLoading: false });
+    } catch (error) {
+      if (sequence !== this.homeSequence) return;
+      console.warn('首页加载失败', error);
+      this.setData({ pageLoading: false });
+      if (!this.loadingGoods && this.data.goodsListLoadStatus === GoodsListLoadStatus.LOADING) {
+        this.retryFromStart = true;
+        this.setData({ goodsListLoadStatus: GoodsListLoadStatus.ERROR });
+      }
       wx.showToast({ title: '首页加载失败，请下拉重试', icon: 'none' });
+    } finally {
+      if (sequence === this.homeSequence) this.loadingHome = false;
     }
   },
 
@@ -98,66 +118,86 @@ Page({
   },
 
   handleTabChange(e) {
-    const tabIndex = e.detail && e.detail.value !== undefined ? Number(e.detail.value) : 0;
-
-    if (this.data.selectedTabIndex === tabIndex) {
-      return;
-    }
-
-    this.privateData.tabPageIndexMap[tabIndex] = 1;
-
-    // ✅ 更新选中状态，触发 UI 更新
-    this.setData({
-      selectedTabIndex: tabIndex,
-    });
-
-    this.fetchGoodsList(true);
+    const selectedTabIndex = Number(e.detail.value) || 0;
+    if (this.data.selectedTabIndex === selectedTabIndex) return;
+    this.setData({ selectedTabIndex });
+    wx.pageScrollTo({ scrollTop: 0 });
+    return this.fetchGoodsList(true);
   },
 
   handleRetry() {
-    this.fetchGoodsList();
+    return this.fetchGoodsList(this.retryFromStart, true);
   },
 
-  async fetchGoodsList(fresh = false) {
-    const that = this;
-    if (fresh) {
-      wx.pageScrollTo({ scrollTop: 0 });
+  recommendations(pageNum) {
+    const ids = this.data.tabList[this.data.selectedTabIndex]?.spuIds || [];
+    const { pageSize } = this.goodListPagination;
+    if (!ids.length) return null;
+    return catalogResource('recommendations', { ids, pageNum, pageSize }, () =>
+      fetchGoodsListBySpuIds(ids, pageNum, pageSize)
+    );
+  },
+
+  restoreRecommendations() {
+    const ids = this.data.tabList[this.data.selectedTabIndex]?.spuIds || [];
+    const key = JSON.stringify(ids);
+    const first = this.recommendations(1);
+    if (this.group !== key) {
+      this.group = key;
+      this.firstPage = null;
+      this.nextPage = 1;
+      this.setData({
+        goodsList: [],
+        goodsListLoadStatus: first ? GoodsListLoadStatus.LOADING : GoodsListLoadStatus.NO_MORE,
+      });
     }
-    that.setData({ goodsListLoadStatus: GoodsListLoadStatus.LOADING });
-    const pageSize = this.goodListPagination.pageSize;
-    const tabIndex = Number(this.data.selectedTabIndex) || 0;
-    const tab = (this.data.tabList || [])[tabIndex];
+    if (first?.data && first.data !== this.firstPage) this.showGoods(first.data, 1);
+    return first;
+  },
+
+  showGoods(result, page) {
+    if (page === 1) this.firstPage = result;
+    this.nextPage = page + 1;
+    this.setData({
+      goodsList: page === 1 ? result.nextList : this.data.goodsList.concat(result.nextList),
+      goodsListLoadStatus: result.isLastPage
+        ? GoodsListLoadStatus.NO_MORE
+        : GoodsListLoadStatus.NONE,
+    });
+  },
+
+  async fetchGoodsList(reset = false, force = false) {
+    const page = reset ? 1 : this.nextPage;
+    const goods = reset ? this.restoreRecommendations() : this.recommendations(page);
+    if (
+      !force &&
+      goods?.fresh &&
+      this.loadingGoods &&
+      this.data.goodsListLoadStatus === GoodsListLoadStatus.LOADING
+    )
+      return;
     this.loadSequence = (this.loadSequence || 0) + 1;
     const sequence = this.loadSequence;
-    const spuIds = tab && Array.isArray(tab.spuIds) ? tab.spuIds : [];
-
-    // 获取当前 Tab 的页码
-    let pageIndex = this.privateData.tabPageIndexMap[tabIndex] || 1;
-    if (fresh) {
-      pageIndex = 1;
-    }
-
-    if (!spuIds.length) {
-      that.setData({
-        goodsList: [],
-        goodsListLoadStatus: GoodsListLoadStatus.NO_MORE,
-      });
-      this.privateData.tabPageIndexMap[tabIndex] = 1;
+    this.loadingGoods = false;
+    if (!goods) return;
+    if (!force && goods.fresh) {
+      if (this.data.goodsListLoadStatus === GoodsListLoadStatus.LOADING)
+        this.showGoods(goods.data, 1);
       return;
     }
+    this.loadingGoods = true;
+    if (!reset || !this.firstPage)
+      this.setData({ goodsListLoadStatus: GoodsListLoadStatus.LOADING });
     try {
-      const { nextList, isLastPage } = await fetchGoodsListBySpuIds(spuIds, pageIndex, pageSize);
-      if (this.loadSequence !== sequence) return;
-      that.setData({
-        goodsList: fresh ? nextList : that.data.goodsList.concat(nextList),
-        goodsListLoadStatus: isLastPage ? GoodsListLoadStatus.NO_MORE : GoodsListLoadStatus.NONE,
-      });
-      // 只有在不是fresh时才自增页码
-      that.privateData.tabPageIndexMap[tabIndex] = fresh ? 2 : pageIndex + 1;
-    } catch (err) {
-      if (this.loadSequence !== sequence) return;
-      console.error('Error loading goods list:', err);
-      that.setData({ goodsListLoadStatus: GoodsListLoadStatus.ERROR });
+      const result = await goods.refresh(force);
+      if (sequence === this.loadSequence) this.showGoods(result, page);
+    } catch (error) {
+      if (sequence !== this.loadSequence) return;
+      console.warn('首页商品加载失败', error);
+      this.retryFromStart = reset;
+      this.setData({ goodsListLoadStatus: GoodsListLoadStatus.ERROR });
+    } finally {
+      if (sequence === this.loadSequence) this.loadingGoods = false;
     }
   },
 

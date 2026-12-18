@@ -11,9 +11,10 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import type { Response } from 'express';
-import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import { createHash, randomUUID } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { JwtModule } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import {
@@ -83,8 +84,19 @@ class ApiErrors implements ExceptionFilter {
   }
 }
 
-export async function createApp() {
+async function mockAssetsVersion(directory: string) {
+  const hash = createHash('sha256');
+  for (const name of (await readdir(directory)).sort()) {
+    if (!name.endsWith('.png')) continue;
+    const content = await readFile(join(directory, name));
+    hash.update(name).update(createHash('sha256').update(content).digest());
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+export async function createApp(assetsDirectory = mockDirectory) {
   const shop = new ShopConfig();
+  const version = await mockAssetsVersion(assetsDirectory);
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
@@ -140,15 +152,26 @@ export async function createApp() {
     new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })
   );
   app.useGlobalFilters(new ApiErrors());
-  for (const folder of ['avatar', 'catalog', 'comment']) {
+  app.use('/api/v1', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Mock-Assets-Version', version);
+    next();
+  });
+  for (const [folder, maxAge] of Object.entries({ avatar: '7d', catalog: '30d', comment: 0 })) {
     app.useStaticAssets(join(shop.uploads, folder), {
       prefix: '/uploads/' + folder + '/',
       index: false,
+      maxAge,
+      immutable: Boolean(maxAge),
     });
   }
-  app.useStaticAssets(mockDirectory, {
+  app.useStaticAssets(assetsDirectory, {
     prefix: '/assets/mock/',
     index: false,
+    setHeaders(res: Response, path) {
+      if (res.req.query.v !== version || !path.endsWith('.png')) return;
+      const days = basename(path).startsWith('avatar-') ? 7 : 30;
+      res.setHeader('Cache-Control', 'public, max-age=' + days * 86400 + ', immutable');
+    },
   });
   const config = new DocumentBuilder()
     .setTitle('极简电商 · 本地商城')

@@ -46,9 +46,9 @@ if (tenantName === 'local' && runtimeConfig.api.mode === 'development') {
   });
 }
 
-const appTemplatePath = path.join(miniprogramRoot, 'app.template.json');
+const appTemplatePath = path.join(repoRoot, 'app.template.json');
 const appOutputPath = path.join(miniprogramRoot, 'app.json');
-const sitemapTemplatePath = path.join(miniprogramRoot, 'sitemap.template.json');
+const sitemapTemplatePath = path.join(repoRoot, 'sitemap.template.json');
 const sitemapOutputPath = path.join(miniprogramRoot, 'sitemap.json');
 const runtimeConfigOutputPath = path.join(miniprogramRoot, 'config', 'runtime.js');
 const projectTemplatePath = path.join(repoRoot, 'project.config.template.json');

@@ -20,12 +20,60 @@ import { mkdir, open, readFile, unlink, stat } from 'node:fs/promises';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.service';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 import { CurrentUser, Profile, SessionGuard } from './auth';
 import { ShopConfig } from './config';
 
 export const mockDirectory = resolve(__dirname, '../../miniprogram/assets/mock');
 const maxBytes = 5 * 1024 * 1024;
+const purposes = ['avatar', 'catalog', 'comment', 'evidence', 'transfer'];
+
+// 验证固定码的 PNG 签名、分块完整性和校验和，避免把截断文件固化到新订单。
+function isPng(bytes: Buffer) {
+  if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return false;
+  let hasData = false;
+  for (let offset = 8; offset + 12 <= bytes.length; ) {
+    const size = bytes.readUInt32BE(offset);
+    const end = offset + 8 + size;
+    if (
+      end + 4 > bytes.length ||
+      crc32(bytes.subarray(offset + 4, end)) !== bytes.readUInt32BE(end)
+    )
+      return false;
+    const type = bytes.toString('ascii', offset + 4, offset + 8);
+    if (offset === 8 && (type !== 'IHDR' || size !== 13)) return false;
+    if (type === 'IDAT' && size) hasData = true;
+    if (type === 'IEND') return hasData && !size && end + 4 === bytes.length;
+    offset = end + 4;
+  }
+  return false;
+}
+
+export function codeHash(bytes: Uint8Array) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+export async function snapshotTransferCode(tx: Prisma.TransactionClient, uploads: string) {
+  const handle = await open(join(uploads, 'transfer.png'), 'r').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!handle) return;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > maxBytes)
+      throw new ConflictException('收款码须为不超过 5 MiB 的 PNG 文件');
+    const png = await handle.readFile();
+    if (png.length > maxBytes || !isPng(png))
+      throw new ConflictException('收款码图片无效，请联系商家');
+    const hash = codeHash(png);
+    await tx.transferCode.createMany({ data: [{ hash, png }], skipDuplicates: true });
+    return hash;
+  } finally {
+    await handle.close();
+  }
+}
+
 const imagePipe = new ParseFilePipeBuilder()
   .addFileTypeValidator({
     fileType: /^image\/(png|jpeg|webp)$/,
@@ -39,8 +87,7 @@ export class Images {
   constructor(private config: ShopConfig, private db: PrismaService) {}
 
   async save(file: { buffer: Buffer; mimetype: string }, purpose: string, user: Profile) {
-    if (!['avatar', 'catalog', 'comment', 'evidence'].includes(purpose))
-      throw new BadRequestException('未知图片用途');
+    if (!purposes.includes(purpose)) throw new BadRequestException('未知图片用途');
     if (purpose === 'catalog' && user.role !== 'admin')
       throw new ForbiddenException('需要店长权限');
     const folder = purpose === 'avatar' ? 'avatar/' + user.id : purpose;
@@ -55,7 +102,7 @@ export class Images {
       } finally {
         await handle.close();
       }
-      if (purpose === 'comment' || purpose === 'evidence') {
+      if (purpose === 'comment' || purpose === 'evidence' || purpose === 'transfer') {
         await this.db.tradeImage.create({
           data: { id, userId: user.id, purpose, path: key, mimeType: file.mimetype },
         });
@@ -64,21 +111,27 @@ export class Images {
       await unlink(path);
       throw error;
     }
-    if (purpose === 'evidence') return { key: id, url: '/api/v1/files/evidence/' + id };
+    if (purpose === 'evidence' || purpose === 'transfer')
+      return { key: id, url: '/api/v1/files/' + purpose + '/' + id };
     return { key, url: '/uploads/' + key };
   }
 
-  async evidence(id: string, user: Profile) {
+  async privateImage(id: string, user: Profile, purpose: 'evidence' | 'transfer') {
+    const manager = user.role === 'admin';
     const file = await this.db.tradeImage.findUniqueOrThrow({
       where: {
         id,
-        purpose: 'evidence',
+        purpose,
         user: { tenant: this.config.tenant },
-        userId: user.role === 'admin' ? undefined : user.id,
+        userId: manager ? undefined : user.id,
+        transfer:
+          manager && purpose === 'transfer'
+            ? { order: { user: { tenant: this.config.tenant } } }
+            : undefined,
       },
     });
     const bytes = await readFile(join(this.config.uploads, file.path)).catch((error) => {
-      if (error.code === 'ENOENT') throw new NotFoundException('售后图片不存在');
+      if (error.code === 'ENOENT') throw new NotFoundException('凭证图片不存在');
       throw error;
     });
     return { mimeType: file.mimeType, base64: bytes.toString('base64') };
@@ -87,12 +140,12 @@ export class Images {
   async checkTrade(
     tx: Prisma.TransactionClient,
     userId: string,
-    purpose: 'comment' | 'evidence',
+    purpose: 'comment' | 'evidence' | 'transfer',
     images: string[]
   ) {
     if (!images.length) return;
     const selector =
-      purpose === 'evidence'
+      purpose !== 'comment'
         ? { id: { in: images } }
         : {
             path: {
@@ -144,11 +197,17 @@ export class FileController {
   @Get('evidence/:id')
   @Header('Cache-Control', 'private, no-store')
   evidence(@Param('id') id: string, @CurrentUser() user: Profile) {
-    return this.images.evidence(id, user);
+    return this.images.privateImage(id, user, 'evidence');
+  }
+
+  @Get('transfer/:id')
+  @Header('Cache-Control', 'private, no-store')
+  transfer(@Param('id') id: string, @CurrentUser() user: Profile) {
+    return this.images.privateImage(id, user, 'transfer');
   }
 
   @Post(':purpose')
-  @ApiParam({ name: 'purpose', enum: ['avatar', 'catalog', 'comment', 'evidence'] })
+  @ApiParam({ name: 'purpose', enum: purposes })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {

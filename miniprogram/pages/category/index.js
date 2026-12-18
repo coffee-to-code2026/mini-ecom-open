@@ -1,22 +1,37 @@
 import { getCategoryList } from '../../services/good/fetchCategoryList';
+import { catalogResource } from '../../services/platform';
 Page({
   data: {
     list: [],
   },
-  async loadCategoryList() {
+  async loadCategoryList(force = false) {
+    this.sequence = (this.sequence || 0) + 1;
+    const sequence = this.sequence;
+    const categories = catalogResource('categories', {}, getCategoryList);
+    if (categories.data && this.current !== categories.data) {
+      this.current = categories.data;
+      this.setData({ list: categories.data });
+    }
+    if (!force && categories.fresh) return;
     try {
-      const result = await getCategoryList();
-      this.setData({
-        list: result,
-      });
+      const result = await categories.refresh(force);
+      if (sequence !== this.sequence) return;
+      this.current = result;
+      this.setData({ list: result });
     } catch (error) {
-      wx.showToast({ title: error.message || '分类加载失败', icon: 'none' });
+      if (sequence !== this.sequence) return;
+      console.warn('分类加载失败', error);
+      wx.showToast({ title: '分类加载失败，请下拉重试', icon: 'none' });
     }
   },
 
   onShow() {
     this.getTabBar().init();
-    this.loadCategoryList();
+    return this.loadCategoryList();
+  },
+
+  onPullDownRefresh() {
+    return this.loadCategoryList(true).finally(() => wx.stopPullDownRefresh());
   },
 
   handleCategoryChange(e) {

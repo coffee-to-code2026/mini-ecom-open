@@ -86,7 +86,7 @@
 - 只接受约定字段，格式错误、重复 SKU、非整数或超出数据库 Int 范围的价格、数量及合计返回 400。地址、门店、SKU 或车行不可用或无权读取返回 404。下架、库存不足、单价变化、本人车行的 SKU 或数量不符返回 409。直接购买省略 cartId。按用户加锁，同一用户和提交标识的相同请求返回原单，忽略对象字段顺序，保留数组行序，内容变化返回 409。重试先定位已有提交，再对新单校验实时数据。
 - 新单按商品 ID 顺序锁定，按库内 SKU 单价计算。运费配置 `SHIPPING_FEE_CENTS`、`FREE_SHIPPING_THRESHOLD_CENTS` 启动时从后端进程环境读取，未提供默认 1000、9900。必须为 0 至 2147483647 的十进制整数字符串，错误时停止启动。仅快递且商品合计低于门槛收运费，优惠为零。扣 SKU、更新 SPU 总库存与编辑版本、保存订单和行、清理本人所购车行在同一事务提交。移除订单行关联的 SKU 或商品返回 409，整次编辑回滚。
 - 创建返回 `{orderId,orderNo,status,orderSummary}`。初始状态 PENDING_PAYMENT。汇总含 `totalGoodsCount,totalSalePriceCents,deliveryFeeCents,promotionAmountCents,totalPayAmountCents`。列表页的 items 与详情均返回上述字段和 `createdAt,updatedAt,deliveryType,orderRemark,goodsList,userAddress,pickupStore`。goodsList 按提交顺序含 `spuId,skuId,title,thumb,specInfo,quantity,priceCents`，specInfo 同购物车。快递 userAddress 保存 `id,name,phone,provinceName,cityName,districtName,provinceCode,cityCode,districtCode,detailAddress,fullAddress,addressTag`。自提 pickupStore 保存 `storeId,storeName,storeAddress,storeBusinessHours,pickupName,pickupPhone`，地址按公开门店规则。另一种配送快照为 null。仅详情增加 invoiceData（缺省 null）。仅店长可见 `distributorId,distributorNickName`，未归属时均为 null。订单所有展示信息按购买时快照读取。
-- 列表按创建时间降序、ID 升序，传 page、pageSize（默认 1、20，每页至多 100）和可选 [status](../miniprogram/services/order/orderConfig.js)。省略或 ALL 时买家查本人全部，店长查待发货与待收货。店长另可传 keyword 按订单号进行字面子串搜索。角标为 `[{orderStatus,orderNum}]`，按待支付、待发货、待收货、完成的顺序返回本人各状态计数，缺项计零。
+- 列表按创建时间降序、ID 升序，传 page、pageSize（默认 1、20，每页至多 100）和可选 [status](../miniprogram/services/order/orderConfig.js)。省略或 ALL 时买家查本人全部，店长查待核款、待发货与待收货。店长另可传 keyword 按订单号进行字面子串搜索。角标为 `[{orderStatus,orderNum}]`，按待支付、待发货、待收货、完成的顺序返回本人各状态计数，缺项计零。
 
 ### 分销与推荐
 
@@ -97,6 +97,16 @@
 ## 自建后端第三阶段 · 支付、履约、售后与经营
 
 沿用交易接口的会话、租户、分页、时间与金额约定。所有订单变更均在事务内锁定订单、复核归属和当前状态。格式、数量或金额错误返回 400，缺失、已删除或越权访问他人订单和售后返回 404，角色不足 403，状态冲突 409。响应沿用订单详情或售后详情，另列返回值的操作除外。订单列表和详情补充 `payTime,shippedTime,receiptTime,cancelTime,cancelReason,logistics,isCommented,afterSale`，时间和对象在相应动作前为空，afterSale 含 id、rightsNo、type、status、申请/审核/已退金额与所选行。goodsList 含原 quantity、canceledQuantity 和实际履约数量 fulfillQuantity。删除仅隐藏订单，重复提交原标识也无法重建。
+
+### 人工转账核款
+
+首次创建订单时读取商家私有上传目录的 `transfer.png`（PNG，最多 5 MiB），按 SHA-256 去重保存快照并绑定订单。无文件时开发环境沿用模拟支付，正式环境在建单时返回 409 并提示未配置收款码，保留购物车和库存。文件无效时建单失败。重试、换码、删除源文件和重启均沿用订单原渠道和快照。离线体验使用原模拟流程。
+
+1. 本人订单与查单结果用 `manualTransfer: true` 标识转账。买家在下单、列表和详情付款时进入订单详情，核对金额、复制订单编号。仅本人有效待付单通过 GET /orders/:id/transfer-code 读取快照（base64）。快照异常时提示联系商家，可取消未付单或提交已付凭证。店长账号不能看码或提交截图。
+2. 买家 POST /files/transfer 上传一张 PNG、JPEG 或 WebP（最多 5 MiB），以返回的 key 提交 POST /orders/:id/transfer，正文为 {imageId}。仅待付一小时内、应付大于零、本人专用图片可绑定。同单同图可重试，换图或跨单复用冲突。GET /files/transfer/:id 仅本人及同租户店长可读，店长只能读已绑定图。图片按需加载，在页面退出时释放。
+3. 提交后进入 PENDING_REVIEW（待核款），保留库存，在买家全部订单及店长订单列表可见。暂停超时关单，禁止取消、再付和发货。店长核对实际入账后在订单列表二次确认，POST /admin/orders/:id/review-transfer，正文为 {received: boolean}，禁止自审。凭证提交前已超时的转账、少付或多付需联系商家核实。
+4. 足额到账时，事务内记录核款人与时间，生成一笔 MANUAL- 开头的本地支付流水，按订单应付写入金额和支付时间，进入 PENDING_DELIVERY，参与履约、销售和分销统计。确未到账才可关单，记录 TRANSFER_NOT_RECEIVED，进入 CANCELED_NOT_PAYMENT 并一次性回补库存。两种结果均保留凭证，订单行锁保证互斥，同结果可重试，反向请求返回 409。
+5. 人工单通过凭证关联和审核记录校验资金一致性，待核款必须有本人截图且无核款、无支付，核后实付须与应付及核款时间一致。模拟支付、模拟退款和微信通知均不参与，人工订单售后由商家线下核实。下文的模拟支付和售后规则适用于原模拟订单。
 
 ### 支付与履约
 
@@ -130,7 +140,7 @@
 - 待发货整单取消的申请、批准和退款额均为实付（含运费），成功后进入 CANCELED_PAYMENT。部分取消按选中数量回补并从履约数量中扣除，剩余商品继续待发货，运费保留，退款不得用尽整单实付。原始订单金额、购买数量始终保留。
 - `upload('comment',filePath)` 返回公开评价图，`upload('evidence',filePath)` 返回私有凭证，两者沿用原图片约束和 {key,url} 响应。仅本人可绑定自身对应用途的上传。私有图通过 GET /files/evidence/:id（`evidence(id)`，id 为返回的 key）读取 {mimeType,base64}，仅归属本人或同租户店长授权，静态资源仅开放头像、商品和评价目录。
 
-- 查单针对可读订单固定返回 200 和 {orderId,status,totalPayAmountCents,payTime,payment,consistent}。status 为原订单状态枚举。payment 无记录为 null，有记录含成功交易的 transactionId、amountCents、paidAt。待支付、未付取消、超时应无支付和支付时间；待发货、待收货、完成、已付取消或拒收应有一笔支付，金额与时间分别等于订单应付额与 payTime。冲突置 consistent=false，资金写入和关单返回 409，需核对后再处理。
+- 查单针对可读订单返回 200 和 {orderId,status,totalPayAmountCents,payTime,payment,consistent}，人工单另含 manualTransfer。payment 无记录为 null，有记录含成功交易的 transactionId、amountCents、paidAt。待支付、待核款、未付取消、超时应无支付和支付时间；待发货、待收货、完成、已付取消或拒收应有一笔支付，金额与时间分别等于订单应付额与 payTime。冲突置 consistent=false，资金写入和关单返回 409，需核对后再处理。
 - 沿用[原支付校验](../cloudfunctions/unifiedOrder/index.js)及[离线模拟](../miniprogram/services/offline/orders.js)，应付 0 分可创建待付单，确认支付返回 400，保留待付供取消或超时回补，不生成资金与通知记录。仅选中合计为零的部分商品无法申请正额退款，返回 400，整单取消按实付含运费。部分取消的实际退款至多为所选商品小计。
 - 评价另可按行传 serviceScore 和 logisticsScore（各为 1 至 5 的整数）。公开评论同名返回，省略和历史评论均为 null。
 - 售后上传的 key 为 UUID，url 为受保护的 /api/v1/files/evidence/{key}。申请、保存、返回的 images 均为该用途的 key 字符串数组。逐个校验租户、本人、用途及文件存在，已绑定其他售后的凭证返回 409。读取时他人、跨租户、跨用途返回 404。
@@ -145,11 +155,19 @@
 
 - 沿用原生小程序、TDesign、路由、主包及分包 Service。运行链为页面 → Service → [API 客户端](../miniprogram/services/api/index.js) → NestJS → PostgreSQL。公开模板 `default` 是本机开发入口，使用 touristappid、API 根站点 http://127.0.0.1:3100、预期租户 local。商户从 example 覆盖 API 站点、租户及微信配置。api.origin 只接受 http(s) 协议、主机和可选端口，api.tenant 为非空标识，api.mode 为 development 或 wechat，wechat 要求 HTTPS、有效非游客 AppID 并开启域名检查。开发构建可指定可达地址，关闭开发者工具域名检查。运行配置只含展示配置、客户端身份模式和公开站点信息，服务端持有凭据。
 - 保留 `local` 游客租户的离线体验及已有独立缓存，使用本地演示用户、业务处理器和文件保存。数据源由同步命令的租户目录名和合并配置唯一决定，api.tenant 只供核对服务端身份。仅目录名 local 且 AppID 为 touristappid、api.mode 为 development 时生成 demoData，运行期只看生成物有无 demoData 选择离线。目录名 default 和其余非 local 目录的 development 构建均生成 HTTP 版，即使 AppID 为 touristappid 且 api.tenant 为 local。wechat 构建统一生成 HTTPS 版。local 目录的 development 模式配非游客 AppID、wechat 配游客 AppID、地址或模式无效均在写入前报错。后端初始化、镜像与离线构建共用 `data/demo` 的八份分价样本及包内图片，离线转换为元。API 构建统一走 HTTP，断连保留错误、允许重试，禁止回落到演示状态。
-- 校验合并后的租户配置再生成 app.json、sitemap.json、config/runtime.js 和根 project.config.json。模板和生成项目去除两个云函数目录。旧函数、云端部署资料和 SDK 仅作为历史源码保留在运行与打包范围外，安装、同步、CI 和构建无需云端目录、SDK、云函数私有配置或上传脚本。检查主包、分包、配置、安装清单、构建产物的依赖及资源引用，保留租户隔离检查。
+- 仓库根目录保存 app.template.json、sitemap.template.json 和 project.config.template.json，避免微信真机编译器将构建模板识别为页面入口。校验合并后的租户配置再生成 miniprogram/ 下的 app.json、sitemap.json、config/runtime.js 和根 project.config.json。模板和生成项目去除两个云函数目录。旧函数、云端部署资料和 SDK 仅作为历史源码保留在运行与打包范围外，安装、同步、CI 和构建无需云端目录、SDK、云函数私有配置或上传脚本。检查主包、分包、配置、安装清单、构建产物的依赖及资源引用，保留租户隔离检查。
+
+### 图片和公开目录缓存
+
+- 上传的商品、轮播、分类图用 UUID 文件名，公开缓存 30 天，头像 7 天，换图产生新 URL。评价上传图沿用协商缓存，售后、转账凭证和收款码使用 private, no-store。
+- 后端启动时按文件名排序，将示例 PNG 名称及内容 SHA-256 摘要组成的清单再做 SHA-256，前 16 位小写十六进制作为所有 /api/v1 响应的 X-Mock-Assets-Version。小程序按当前站点最近收到的 wx.request 响应更新版本，含 HTTP 错误。头名忽略大小写，缺失、非法或换站清空，传输失败、上传和旧站点迟到响应跳过更新。仅给无查询的 /assets/mock/ 单层 PNG 路径追加唯一的 ?v=版本，保存时去掉本站前缀及该格式参数。上传、已有查询、外站和私有地址沿用原规则。版本匹配时公开缓存 30 天（avatar- 开头 7 天），其余协商。旧服务和旧客户端可继续使用原路径。
+- API 模式仅持久化匿名展示数据和对应版本图地址。首页配置 5 分钟、分类 30 分钟、推荐和商品列表第一页 2 分钟。同店账号共享，按站点、租户、格式版本 v1、类型、完整查询（含有序 ID、分页、价格和排序）隔离。关键词搜索、后续分页和商品详情实时读取。单店保留最近写入的 16 条，单条和整桶序列化均以 240000 个 UTF-16 单元为限，最早写入的先淘汰，单条超限丢弃该键，超过 24 小时不再复用。存储损坏或读写、清除失败记录错误并回源，本次运行隔离故障存储。
+- 进入或返回时先显示可用缓存，新鲜时保留已加载分页，过期后后台更新，下拉强制刷新。普通同键请求合并，强刷取代旧请求。首页新配置成功后保留同名分组，移除时选首组，推荐 ID 变化时清空旧商品。刷新期间暂停翻页，首屏成功后替换旧分页，失败只保留相同查询的已有数据，提示重试。切组、筛选和排序按新查询展示。分类选中项越界时回到首项。
+- 本机保存首页、增删改分类或商品、补库存、下单、取消订单、审核转账或退款成功后，先失效在途请求再清除本店目录缓存。其他设备的变化随下一次到期刷新或下拉刷新取得。下单按后端价格和库存校验。
 
 ### 身份与页面
 
 - 公开首页、分类、商品、评论、门店支持匿名读取。沿用第一阶段字段映射和分组、筛选、分页。公开图片用站点根路径，上传保存前还原为后端相对路径。临时文件经 wx.uploadFile 按用途上传。售后凭证只绑定 key，详情通过鉴权读取，图片在内存中生成临时 URL，刷新或退出详情时释放。上传或保存失败提示并保留原图。服务层负责请求、协议转换及错误传播，页面提供失败提示、可重试操作并区分空结果。
-- 开发构建默认 buyer-a，在“我的”切换 buyer-a、buyer-b、manager。选择按站点和租户隔离，重启恢复所选开发身份。切换清除旧内存会话和页面状态，资料、购物车、地址、订单按当前身份重取，沿用第二阶段凭证更新、过期响应拒绝和写操作冲突约定。显示管理入口依据后端角色，接口执行最终权限校验。微信模式用 wx.login 换码。手机号、小程序码、真实物流轨迹、微信支付和退款依第五阶段接入，开发版明确提示其状态，显示已有物流公司和单号，可申请及审核分销，以开发用户 ID 设置推荐人。
+- 开发构建默认 buyer-a，在“我的”切换 buyer-a、buyer-b、manager。选择按站点和租户隔离，重启恢复所选开发身份。切换清除旧内存会话和页面状态，资料、购物车、地址、订单按当前身份重取，沿用第二阶段凭证更新、过期响应拒绝和写操作冲突约定。显示管理入口依据后端角色，接口执行最终权限校验。微信模式下公开浏览商品无需登录，首次进入个人中心时通过 `wx.login` 换码，首次登录自动创建买家账号，之后复用同一微信身份的账号、资料和角色。个人中心并发加载共用登录请求，换码失败显示错误并允许重试。主动退出后，本次运行内再次进入个人中心显示「请登录」，点击登录或使用需登录的功能可重新建立会话。手机号、小程序码、真实物流轨迹、微信支付和退款依第五阶段接入，开发版明确提示其状态，显示已有物流公司和单号。个人中心的「设置推荐人」「分销申请」「帮助中心」保留原展示条件，点击仅提示「功能暂未开放」。店长可继续审核分销，离线版沿用「我的二维码」入口。
 - 资料、地址、购物车、订单、售后、评价和管理操作沿用第二、三阶段字段白名单。页面可保留原 ID 别名，HTTP 仅使用对应业务 ID，身份与金额按后端核实。管理编辑保留 SKU 编码、商品 updatedAt 和分销 applicationId，报表显示有效支付、退款和净额。运费预览读取新增的登录接口 GET /api/v1/orders/shipping，返回当前 shippingFeeCents、freeShippingThresholdCents 两个整数分，结算和支付按后端回执。自提独立于快递地址，购物车结算逐行关联 cartId。同一次提交防连点，网络失败重试同一订单内容沿用 submissionId，变更内容生成新标识。模拟支付弹窗按查单金额，退出保留待付，异常查单核实，只有确认已付才显示成功。
 - 方案 A 贯穿用户和店长页面。待付可直接取消，已付款按售后审核，发货前整单含运费、部分按选中数量，履约及评价以剩余数量为准。售后进行中暂停相应操作，寄回验收时店长逐 SKU 填可售数量，异常按零，退款改额填写备注。售后号用于展示，变更绑定售后记录 ID。离线演示按原本地快照和处理规则运行。

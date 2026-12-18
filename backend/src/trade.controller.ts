@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AfterSalesService } from './after-sales.service';
 import { AdminGuard, CurrentUser, Profile, SessionGuard } from './auth';
@@ -14,6 +25,8 @@ import {
   Remark,
   ReviewClaim,
   SaleQuery,
+  TransferProof,
+  TransferReview,
 } from './trade.dto';
 import { TradeService } from './trade.service';
 
@@ -27,6 +40,21 @@ export class TradeController {
   @Get(':id/payment')
   payment(@Param('id') id: string, @CurrentUser() user: Profile) {
     return this.trade.payment(id, user.id);
+  }
+
+  @Get(':id/transfer-code')
+  @Header('Cache-Control', 'private, no-store')
+  transferCode(@Param('id') id: string, @CurrentUser() user: Profile) {
+    return this.trade.transferCode(id, user);
+  }
+
+  @Post(':id/transfer')
+  submitTransfer(
+    @Param('id') id: string,
+    @CurrentUser() user: Profile,
+    @Body() body: TransferProof
+  ) {
+    return this.trade.submitTransfer(id, user, body.imageId);
   }
 
   @Post(':id/cancel')
@@ -56,6 +84,15 @@ export class TradeController {
 @Controller('admin/orders')
 export class FulfillmentController {
   constructor(private trade: TradeService) {}
+
+  @Post(':id/review-transfer')
+  reviewTransfer(
+    @Param('id') id: string,
+    @CurrentUser() user: Profile,
+    @Body() body: TransferReview
+  ) {
+    return this.trade.reviewTransfer(id, user, body.received);
+  }
 
   @Post(':id/ship')
   ship(@Param('id') id: string, @CurrentUser() user: Profile, @Body() body: Logistics) {

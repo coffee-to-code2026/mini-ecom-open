@@ -59,7 +59,7 @@
 
 - **商品展示**：首页 banner + 多 tab 推荐位、一级 / 二级分类网格、商品详情（轮播图、规格弹层、详情图、评论摘要）
 - **购物车 & 下单**：加购、规格选择、数量调整、结算页、地址选择、运费 / 应付金额服务端重算
-- **支付与回调**：开发环境核对服务端应付金额，确认后写入模拟交易记录
+- **支付与核款** 支持[固定收款码与人工核款](./backend/README.md#固定收款码与人工核款)。开发环境无收款码时按订单应付额模拟支付。
 - **订单流转**：待付款 → 待发货 → 待收货 → 已完成；支持取消、删除、确认收货、超时自动收货
 - **售后**：单订单一条售后记录、可勾选多 SKU、申请 / 审核金额分别记录、模拟退款、退货物流回填、逐 SKU 验收和库存回补
 - **门店自提**：商品支持 `deliveryType=2`、自提门店配置、管理员确认提货
@@ -123,6 +123,9 @@
 stateDiagram-v2
     [*] --> PENDING_PAYMENT: 创建订单
     PENDING_PAYMENT --> PENDING_DELIVERY: 确认模拟支付
+    PENDING_PAYMENT --> PENDING_REVIEW: 提交转账截图
+    PENDING_REVIEW --> PENDING_DELIVERY: 店长确认到账
+    PENDING_REVIEW --> CANCELED_NOT_PAYMENT: 店长确认未到账
     PENDING_DELIVERY --> PENDING_RECEIPT: 管理员发货/自提确认
     PENDING_RECEIPT --> COMPLETE: 用户确认收货 / 超时自动收货
     PENDING_PAYMENT --> CANCELED_NOT_PAYMENT: 买家取消
@@ -205,7 +208,7 @@ classDiagram
 - `tenants/example/tenant.config.js`：租户配置示例
 - `tenants/<tenant>/tenant.config.js`：租户私有源配置；新增一个目录就是新增一个 tenant
 - `miniprogram/config/runtime.js`：sync 脚本生成的运行时文件，已 `.gitignore`
-- `miniprogram/app.template.json` / `sitemap.template.json` / `project.config.template.json`：开源模板；对应实际文件均为本地生成，不入库
+- 仓库根目录的 [app.template.json](./app.template.json)、[sitemap.template.json](./sitemap.template.json) 和 [project.config.template.json](./project.config.template.json) 是开源模板，对应实际文件均在本地生成，不入库。
 
 > ⚠️ 严禁把真实的 `envId`、`appId`、手机号、商户号、收件地址写入 `tenants/example/` 或主仓任何文件。需要差异化时优先选择：① 配置项 → ②UI 覆盖点 → ③ 行为钩子 → ④fork（最后手段）。详见 [docs/SECONDARY_DEVELOPMENT.md](./docs/SECONDARY_DEVELOPMENT.md)。
 

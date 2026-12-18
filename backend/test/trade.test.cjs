@@ -1,11 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync, renameSync } = require('node:fs');
+const { join } = require('node:path');
 const { testDatabase } = require('./database.cjs');
 const { client, rejects } = require('./client.cjs');
 const { seed } = require('../dist/seed');
 const { OrderJobs } = require('../dist/order-jobs');
+const { OrdersService } = require('../dist/orders.service');
 const { ReportsService } = require('../dist/reports');
 
 const phone = '1'.repeat(11);
@@ -31,6 +33,194 @@ async function oneSuccess(promises) {
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(results.find((r) => r.status === 'rejected').reason.status, 409);
 }
+
+test('固定收款码与人工核款', async (t) => {
+  const database = process.env.DATABASE_URL;
+  t.after(() => {
+    process.env.DATABASE_URL = database;
+  });
+  const { db, origin, restart, service } = await testDatabase(t);
+  await seed(db);
+  const code = join(process.env.UPLOAD_DIR, 'transfer.png');
+  const second = readFileSync('../miniprogram/assets/mock/avatar-1.png');
+  const a = client(origin);
+  await a.login('buyer-a');
+  let seq = 0;
+  const buy = async (buyer = a) =>
+    (
+      await buyer.createOrder({
+        ...pickup,
+        items: [cold],
+        submissionId: 'manual-' + ++seq,
+      })
+    ).orderId;
+  const stock = async () => (await db.goodsSku.findUniqueOrThrow({ where: { skuId } })).stock;
+  const old = await buy();
+  writeFileSync(code, 'invalid');
+  const before = await stock();
+  await rejects(buy(), 409);
+  assert.equal(await stock(), before);
+  writeFileSync(code, png);
+  const firstId = await buy();
+  writeFileSync(code, second);
+  const retried = await a.createOrder({ ...pickup, items: [cold], submissionId: 'manual-' + seq });
+  assert.equal(retried.orderId, firstId);
+  const nextId = await buy();
+  const corrupt = await buy();
+  assert.equal(await db.transferCode.count(), 2);
+  renameSync(code, code + '.disabled');
+  const url = await restart();
+  const alice = client(url),
+    bob = client(url),
+    manager = client(url);
+  const [, user, admin] = await Promise.all([
+    alice.login('buyer-a'),
+    bob.login('buyer-b'),
+    manager.login('manager'),
+  ]);
+  await t.test('换码、移除和重启保留旧快照，损坏时仍可取消，模拟单沿用原渠道', async () => {
+    assert.equal((await alice.transferCode(firstId)).base64, png.toString('base64'));
+    assert.equal((await alice.transferCode(nextId)).base64, second.toString('base64'));
+    await rejects(bob.transferCode(firstId), 404);
+    await rejects(alice.payOrder(firstId), 409);
+    await rejects(alice.transferCode(old), 409);
+    assert.equal((await alice.payOrder(old)).status, 'PENDING_DELIVERY');
+    const { codeHash } = await db.manualTransfer.findUniqueOrThrow({ where: { orderId: corrupt } });
+    await db.transferCode.update({ where: { hash: codeHash }, data: { png } });
+    await rejects(alice.transferCode(corrupt), 409);
+    await alice.cancelOrder(corrupt);
+    await alice.cancelOrder(nextId);
+    const noCode = await buy(alice);
+    assert(!('manualTransfer' in (await alice.payment(noCode))));
+    await alice.cancelOrder(noCode);
+  });
+  writeFileSync(code, png);
+  const proof = await alice.upload('transfer', png);
+  const other = await bob.upload('transfer', png);
+  const alternate = await alice.upload('transfer', second);
+  await t.test('截图私有、用途隔离，禁止店长自审和买家代审', async () => {
+    const own = await buy(manager);
+    await rejects(manager.transferCode(own), 403);
+    await rejects(manager.submitTransfer(own, proof.key), 403);
+    await rejects(manager.reviewTransfer(own, true), 403);
+    await manager.cancelOrder(own);
+    await rejects(manager.transferProof(proof.key), 404);
+    await rejects(bob.transferProof(proof.key), 404);
+    await rejects(alice.evidence(proof.key), 404);
+    await rejects(alice.submitTransfer(firstId, other.key), 404);
+    await rejects(bob.submitTransfer(firstId, other.key), 404);
+    const sale = await alice.upload('evidence', png);
+    await rejects(alice.submitTransfer(firstId, sale.key), 404);
+    await rejects(alice.reviewTransfer(firstId, true), 403);
+    await rejects(manager.reviewTransfer(firstId, true), 409);
+    assert.equal((await fetch(url + '/uploads/transfer/' + proof.key + '.png')).status, 404);
+    const expired = await buy(alice);
+    await db.order.update({
+      where: { id: expired },
+      data: { createdAt: new Date(Date.now() - hour - 1000) },
+    });
+    await rejects(alice.submitTransfer(expired, proof.key), 409);
+    await rejects(alice.transferCode(expired), 409);
+    await service(OrderJobs).run();
+    assert.equal((await alice.order(expired)).status, 'PAYMENT_TIMEOUT');
+  });
+  const app = await bob.applyDistribution();
+  await manager.reviewDistributor(user.id, {
+    applicationId: app.applicationId,
+    status: 'APPROVED',
+  });
+  await alice.setReferrer(user.id);
+  const reportCount = async () => (await manager.reportOverview()).summary.month.orderCount;
+  const distributorCount = async () => (await manager.distributorOrders(user.id)).total;
+  const baseline = await reportCount();
+  await t.test('提交幂等，跨单复用失败，待核款不超时，未到账关单只恢复一次库存', async () => {
+    const beforeClose = await stock();
+    const submit = () => alice.submitTransfer(firstId, proof.key);
+    const [one, two] = await Promise.all([submit(), submit()]);
+    assert.deepEqual(one, two);
+    assert.equal(one.status, 'PENDING_REVIEW');
+    assert.equal((await manager.transferProof(proof.key)).base64, png.toString('base64'));
+    await rejects(bob.transferProof(proof.key), 404);
+    assert.equal((await alice.transferProof(proof.key)).base64, png.toString('base64'));
+    await rejects(alice.transferCode(firstId), 409);
+    await rejects(alice.reviewTransfer(firstId, true), 403);
+    await rejects(alice.submitTransfer(firstId, alternate.key), 409);
+    const another = await buy(alice);
+    await rejects(alice.submitTransfer(another, proof.key), 409);
+    await alice.cancelOrder(another);
+    await rejects(alice.cancelOrder(firstId), 409);
+    await rejects(alice.payOrder(firstId), 409);
+    await rejects(manager.confirmPickup(firstId), 409);
+    await service(OrderJobs).run(new Date(Date.now() + 2 * hour));
+    assert.equal((await alice.payment(firstId)).status, 'PENDING_REVIEW');
+    assert.equal((await alice.payment(firstId)).payment, null);
+    assert.equal(await stock(), beforeClose);
+    assert.equal((await manager.adminOrders({ status: 'PENDING_REVIEW' })).total, 1);
+    const close = () => manager.reviewTransfer(firstId, false);
+    await Promise.all([close(), close()]);
+    await rejects(manager.reviewTransfer(firstId, true), 409);
+    const closed = await alice.order(firstId);
+    assert.equal(closed.cancelReason, 'TRANSFER_NOT_RECEIVED');
+    assert.equal((await alice.payment(firstId)).consistent, true);
+    assert.equal(await stock(), beforeClose + 1);
+    assert.equal(await reportCount(), baseline);
+    assert.equal(await distributorCount(), 0);
+  });
+  await t.test('到账确认只记一次，分销、履约及报表按已收金额处理，拒绝模拟退款', async () => {
+    const id = await buy(alice);
+    await alice.submitTransfer(id, alternate.key);
+    assert.equal(await distributorCount(), 0);
+    assert.equal(await reportCount(), baseline);
+    const confirm = () => manager.reviewTransfer(id, true);
+    const [one, two] = await Promise.all([confirm(), confirm()]);
+    assert.deepEqual(one, two);
+    assert.equal(one.status, 'PENDING_DELIVERY');
+    await rejects(manager.reviewTransfer(id, false), 409);
+    const { payment, consistent } = await alice.payment(id);
+    assert(consistent);
+    assert.match(payment.transactionId, /^MANUAL-/);
+    assert.equal(payment.amountCents, 2990);
+    assert.equal(await db.tradeNotification.count({ where: { paymentId: id } }), 0);
+    const row = await db.manualTransfer.findUniqueOrThrow({ where: { orderId: id } });
+    assert.equal(row.reviewerId, admin.id);
+    assert.equal(row.reviewedAt.toISOString(), payment.paidAt);
+    assert.equal(await reportCount(), baseline + 1);
+    assert.equal(await distributorCount(), 1);
+    await rejects(alice.payOrder(id), 409);
+    await rejects(alice.applyAfterSale(claim(id)), 409);
+    await rejects(manager.refundAfterSale(id), 404);
+    await db.payment.update({ where: { orderId: id }, data: { amountCents: 1 } });
+    assert.equal((await alice.payment(id)).consistent, false);
+    await rejects(manager.confirmPickup(id), 409);
+    await db.payment.update({ where: { orderId: id }, data: { amountCents: 2990 } });
+    await manager.confirmPickup(id);
+    await alice.confirmReceipt(id);
+    const testSale = await db.afterSale.create({
+      data: {
+        orderId: id,
+        rightsNo: 'invalid',
+        type: 20,
+        status: 20,
+        reason: 'test',
+        images: [],
+        applyAmountCents: 2990,
+        approvedAmountCents: 2990,
+      },
+    });
+    await rejects(manager.refundAfterSale(testSale.id), 409);
+    assert.equal(await db.refund.count(), 0);
+  });
+  await t.test('并发确认和关单互斥', async () => {
+    const initial = await stock();
+    const id = await buy(alice);
+    await alice.submitTransfer(id, (await alice.upload('transfer', png)).key);
+    await oneSuccess([manager.reviewTransfer(id, true), manager.reviewTransfer(id, false)]);
+    const result = await alice.payment(id);
+    assert(result.consistent);
+    assert.equal(await stock(), initial - (result.payment ? 1 : 0));
+    assert.equal(result.status, result.payment ? 'PENDING_DELIVERY' : 'CANCELED_NOT_PAYMENT');
+  });
+});
 
 test('第三阶段交易闭环', async (t) => {
   delete process.env.SHIPPING_FEE_CENTS;
@@ -211,7 +401,10 @@ test('第三阶段交易闭环', async (t) => {
     assert.equal(await stock('gift'), 3);
     const pickupRefund = await a.applyAfterSale({
       ...claim(freeRemainder),
-      items: [{ skuId, quantity: 1 }, { skuId: 'gift', quantity: 1 }],
+      items: [
+        { skuId, quantity: 1 },
+        { skuId: 'gift', quantity: 1 },
+      ],
     });
     assert.equal(pickupRefund.applyAmountCents, 2990);
     await manager.reviewAfterSale(pickupRefund.id, success);
@@ -687,7 +880,7 @@ test('第三阶段交易闭环', async (t) => {
     );
   });
 
-  await t.test('重启后保留订单、退款与库存，正式环境移除模拟资金入口', async () => {
+  await t.test('重启后保留订单、退款与库存', async () => {
     const last = await a.orders({ status: 'CANCELED_PAYMENT' });
     const before = await stock();
     const next = client(await restart());
@@ -695,9 +888,12 @@ test('第三阶段交易闭环', async (t) => {
     assert.deepEqual(await next.orders({ status: 'CANCELED_PAYMENT' }), last);
     assert.equal((await next.afterSale(last.items[0].afterSale.id)).status, 50);
     assert.equal(await stock(), before);
-    process.env.NODE_ENV = 'production';
-    process.env.JWT_SECRET = randomBytes(32).toString('hex');
-    const prod = await restart();
+  });
+
+  process.env.NODE_ENV = 'production';
+  process.env.JWT_SECRET = randomBytes(32).toString('hex');
+  const prod = await restart();
+  await t.test('正式环境移除模拟资金入口', async () => {
     const docs = await (await fetch(prod + '/docs-json')).json();
     for (const path of ['orders/{id}/mock-pay', 'admin/after-sales/{id}/mock-refund']) {
       assert(!docs.paths['/api/v1/' + path]);
@@ -707,5 +903,25 @@ test('第三阶段交易闭环', async (t) => {
       );
     }
     assert(docs.paths['/api/v1/orders/{id}/payment']);
+  });
+
+  await t.test('正式环境缺码拒绝建单，补码后原请求可重试且只扣一次库存', async () => {
+    const orders = service(OrdersService);
+    const body = { ...pickup, items: [cold], submissionId: 'prod-transfer' };
+    const before = await stock();
+    const count = await db.order.count();
+    await assert.rejects(orders.create(alice.id, body), {
+      status: 409,
+      message: '商家尚未配置收款码，请联系商家',
+    });
+    assert.equal(await db.order.count(), count);
+    assert.equal(await stock(), before);
+    const code = join(process.env.UPLOAD_DIR, 'transfer.png');
+    writeFileSync(code, png);
+    const created = await orders.create(alice.id, body);
+    assert(await db.manualTransfer.findUnique({ where: { orderId: created.orderId } }));
+    renameSync(code, code + '.disabled');
+    assert.deepEqual(await orders.create(alice.id, body), created);
+    assert.equal(await stock(), before - 1);
   });
 });

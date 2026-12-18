@@ -1,5 +1,6 @@
 {
   "navigationBarTitleText": "商品列表",
+  "enablePullDownRefresh": true,
   "usingComponents": {
     "t-input": "tdesign-miniprogram/input/input",
     "t-empty": "tdesign-miniprogram/empty/empty",

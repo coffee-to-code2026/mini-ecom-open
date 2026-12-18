@@ -4,6 +4,11 @@ Component({
   properties: {
     category: {
       type: Array,
+      observer(list) {
+        if (this.data.activeKey && this.data.activeKey >= list.length) {
+          this.setData({ activeKey: 0, subActiveKey: 0 });
+        }
+      },
     },
     initActive: {
       type: Array,

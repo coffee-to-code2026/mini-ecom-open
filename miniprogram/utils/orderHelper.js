@@ -8,6 +8,8 @@ export const getOrderStatusDesc = (status, deliveryType) => {
   switch (status) {
     case OrderStatus.PENDING_PAYMENT:
       return '待支付';
+    case OrderStatus.PENDING_REVIEW:
+      return '待核款';
     case OrderStatus.PENDING_DELIVERY:
       return Number(deliveryType) === 2 ? '待提货' : '待发货';
     case OrderStatus.PENDING_RECEIPT:
@@ -36,7 +38,8 @@ export const getOrderButtons = (
   status,
   hasAfterService = false,
   isCommented = false,
-  hasAfterServiceInProgress = false
+  hasAfterServiceInProgress = false,
+  manualTransfer = false
 ) => {
   // 售后按钮配置
   const afterServiceBtn = hasAfterService
@@ -79,6 +82,7 @@ export const getOrderButtons = (
         },
       ];
     case OrderStatus.PENDING_DELIVERY: // 待发货
+      if (manualTransfer) return [];
       return [
         {
           name: hasAfterService ? '查看退款' : '申请退款', // 发货前叫申请退款
@@ -93,7 +97,7 @@ export const getOrderButtons = (
       ];
     case OrderStatus.PENDING_RECEIPT: // 待收货
       return [
-        afterServiceBtn,
+        ...(manualTransfer ? [] : [afterServiceBtn]),
         {
           name: '查看物流',
           type: OrderButtonTypes.VIEW_LOGISTICS,
@@ -114,7 +118,7 @@ export const getOrderButtons = (
     case OrderStatus.COMPLETE: {
       // 已完成/待评价
       const list = [
-        afterServiceBtn,
+        ...(manualTransfer ? [] : [afterServiceBtn]),
         {
           name: '再次购买',
           type: OrderButtonTypes.REBUY,

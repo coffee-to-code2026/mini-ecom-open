@@ -30,7 +30,7 @@
 - [ ] 没有引入任何租户私有数据（仅 `tenants/default` 与 `tenants/example` 应被改动）
 - [ ] 没有引入 `console.log`（保留 `console.warn` / `console.error`）
 - [ ] 颜色 / 字号 / 间距均通过 `miniprogram/style/theme.wxss` 的 token，未使用裸十六进制
-- [ ] 如新增页面：已同步 `miniprogram/app.template.json` 与 `miniprogram/sitemap.template.json`
+- [ ] 如新增页面，已同步仓库根目录的 `app.template.json` 与 `sitemap.template.json`
 - [ ] 如新增云函数：已遵循 `adminManage*` / `manage*` / 已知例外名单的命名规范
 - [ ] 如改动数据模型：已同步 `docs/schemas/` 与 `DATA_MODELS.md`
 - [ ] 已更新 / 新增对应文档（如有用户可见行为变化）

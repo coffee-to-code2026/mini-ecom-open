@@ -10,6 +10,7 @@ import { maxInt } from './admin.dto';
 import { CatalogService } from './catalog.service';
 import { ShopConfig } from './config';
 import { approvedDistributor } from './distribution';
+import { snapshotTransferCode } from './files';
 import { AdminOrderQuery, countedStatuses, SubmitOrder, validateOrder } from './orders.dto';
 import { nextTimestamp, PrismaService } from './prisma.service';
 
@@ -19,6 +20,7 @@ type LockedProduct = { id: string; updatedAt: Date };
 export const paidStatuses = ['PENDING_DELIVERY', 'PENDING_RECEIPT', 'COMPLETE'];
 
 const itemSelection = {
+  transfer: { select: { imageId: true } },
   afterSale: {
     select: {
       id: true,
@@ -95,6 +97,7 @@ function orderView(order: Purchase, admin: boolean) {
     cancelReason: order.cancelReason,
     logistics: order.logistics,
     isCommented: order.isCommented,
+    ...(order.transfer && { manualTransfer: true, transferImageId: order.transfer.imageId }),
     afterSale: order.afterSale,
     goodsList: order.items.map((item) => ({
       ...item,
@@ -140,6 +143,9 @@ export class OrdersService {
       const cartIds = await this.checkCart(tx, userId, body.items);
       const { products, lines } = await this.lockItems(tx, body.items);
       const totals = this.calculate(lines, deliveryType);
+      const codeHash = await snapshotTransferCode(tx, this.config.uploads);
+      if (!codeHash && !this.config.development)
+        throw new ConflictException('商家尚未配置收款码，请联系商家');
       await this.updateStock(tx, products, lines, -1);
       const order = await tx.order.create({
         data: {
@@ -153,6 +159,7 @@ export class OrdersService {
           ...delivery,
           ...distributor,
           ...totals,
+          transfer: codeHash ? { create: { codeHash } } : undefined,
           invoiceData: invoiceData ? { ...invoiceData } : undefined,
           items: { create: lines },
         },
@@ -328,7 +335,11 @@ export class OrdersService {
     await tx.$queryRaw`SELECT id FROM "order" WHERE id = ${id} FOR UPDATE`;
     return tx.order.findUniqueOrThrow({
       where: { id, ...this.scope(userId) },
-      include: { ...itemSelection, payment: true },
+      include: {
+        ...itemSelection,
+        payment: true,
+        transfer: { include: { image: { select: { userId: true, purpose: true } } } },
+      },
     });
   }
 
@@ -343,7 +354,8 @@ export class OrdersService {
   async list({ page, pageSize, status, keyword }: AdminOrderQuery, userId?: string) {
     const where: Prisma.OrderWhereInput = this.scope(userId);
     if (status !== 'ALL') where.status = status;
-    else if (!userId) where.status = { in: ['PENDING_DELIVERY', 'PENDING_RECEIPT'] };
+    else if (!userId)
+      where.status = { in: ['PENDING_REVIEW', 'PENDING_DELIVERY', 'PENDING_RECEIPT'] };
     if (keyword?.trim())
       where.orderNo = {
         contains: this.catalog.escapeLikePattern(keyword.trim()),

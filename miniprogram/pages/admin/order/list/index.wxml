@@ -53,7 +53,7 @@
           <view class="order-total">
             <text>商品总额: ¥{{item.totalSalePrice || item.totalPayAmount || '0'}}</text>
             <text>运费: ¥{{item.deliveryFee || '0'}}</text>
-            <text>实付: ¥{{item.totalPayAmount || '0'}}</text>
+            <text>{{item.status === 'PENDING_REVIEW' ? '应收' : '实付'}}: ¥{{item.totalPayAmount || '0'}}</text>
           </view>
           <view class="order-meta">
             <text>{{item.deliveryTypeText}}</text>
@@ -66,7 +66,19 @@
             <view wx:if="{{item.operatorTime}}">操作时间: {{item.operatorTime}}</view>
           </view>
         </view>
-        <view class="order-card__actions">
+        <view wx:if="{{proofOrder === item._id}}" class="proof">
+          <image wx:if="{{proofUrl}}" class="proof-image" src="{{proofUrl}}" data-url="{{proofUrl}}"
+            mode="aspectFit" bindtap="previewProof" bindload="onProofLoad" binderror="onProofError" />
+          <text wx:if="{{!proofReady}}">正在加载付款截图…</text>
+          <block wx:else>
+            <text>点击截图放大。请核对收款账户实际到账 ¥{{item.totalPayAmount}}，金额有误时请联系买家。</text>
+            <view class="order-card__actions">
+              <t-button size="small" variant="outline" disabled="{{reviewing}}" data-id="{{item._id}}" data-received="{{false}}" bind:tap="onReviewTap">未到账关单</t-button>
+              <t-button size="small" theme="primary" disabled="{{reviewing}}" data-id="{{item._id}}" data-received="{{true}}" bind:tap="onReviewTap">确认到账</t-button>
+            </view>
+          </block>
+        </view>
+        <view wx:else class="order-card__actions">
           <t-button
             size="small"
             theme="primary"

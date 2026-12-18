@@ -35,6 +35,22 @@ function createSession(options) {
   const platform = options.wx || wx;
   let config = site(options.origin, options.tenant);
   let current = null;
+  let assetsVersion = '';
+
+  function receive(siteAtStart, resolve) {
+    return (response) => {
+      if (siteAtStart === config) {
+        const headers = response.header || {};
+        const name = Object.keys(headers).find(
+          (key) => key.toLowerCase() === 'x-mock-assets-version'
+        );
+        const version = name && headers[name];
+        assetsVersion =
+          typeof version === 'string' && /^[a-f0-9]{16}$/.test(version) ? version : '';
+      }
+      resolve(response);
+    };
+  }
 
   function check(session) {
     if (current !== session) throw apiError('SESSION_CHANGED', '登录身份已切换');
@@ -45,7 +61,7 @@ function createSession(options) {
     return new Promise((resolve, reject) => {
       platform[method]({
         ...args,
-        success: resolve,
+        success: method === 'request' ? receive(config, resolve) : resolve,
         fail: (cause) => reject(apiError('NETWORK_ERROR', cause.errMsg || '请求失败', { cause })),
       });
     }).then(
@@ -171,7 +187,7 @@ function createSession(options) {
         url: siteAtStart.origin + '/api/v1/' + path,
         method: 'GET',
         data,
-        success: resolve,
+        success: receive(siteAtStart, resolve),
         fail: (cause) => reject(apiError('NETWORK_ERROR', cause.errMsg || '请求失败', { cause })),
       });
     });
@@ -180,6 +196,9 @@ function createSession(options) {
   }
 
   function imageUrl(path) {
+    if (assetsVersion && /^\/assets\/mock\/[\w.-]+\.png$/.test(path)) {
+      return config.origin + path + '?v=' + assetsVersion;
+    }
     return /^\/(assets\/mock|uploads)\//.test(path) ? config.origin + path : path;
   }
 
@@ -189,12 +208,18 @@ function createSession(options) {
     authenticated: () => Boolean(current?.credential),
     login,
     imageUrl,
+    imagePath(url) {
+      if (!url || !url.startsWith(config.origin + '/')) return url;
+      const path = url.slice(config.origin.length);
+      return path.replace(/^(\/assets\/mock\/[\w.-]+\.png)\?v=[a-f0-9]{16}$/, '$1');
+    },
     logout() {
       current = null;
     },
     switchTenant(origin, tenant) {
       current = null;
       config = site(origin, tenant);
+      assetsVersion = '';
     },
     preview(path) {
       const url = imageUrl(path);

@@ -46,6 +46,7 @@ Component({
       if (!children.length) {
         return Promise.resolve();
       }
+      if (activeKey >= children.length) activeKey = 0;
 
       if (activeKey === currentActive && !isChildrenChange) {
         return Promise.resolve();
@@ -68,11 +69,11 @@ Component({
       }
 
       preTopRightRadiusItemIndexs.forEach((item) => {
-        stack.push(children[item].setTopRightRadius(false));
+        if (children[item]) stack.push(children[item].setTopRightRadius(false));
       });
 
       preBottomRightRadiusItemIndexs.forEach((item) => {
-        stack.push(children[item].setBottomRightRadius(false));
+        if (children[item]) stack.push(children[item].setBottomRightRadius(false));
       });
 
       this.topRightRadiusItemIndexs.forEach((item) => {

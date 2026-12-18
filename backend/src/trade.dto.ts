@@ -20,6 +20,18 @@ import { AdminQuery, maxInt } from './admin.dto';
 
 export class EmptyAction {}
 
+export class TransferProof {
+  @ApiProperty()
+  @IsUUID('4')
+  imageId!: string;
+}
+
+export class TransferReview {
+  @ApiProperty()
+  @IsBoolean()
+  received!: boolean;
+}
+
 export class PaymentInput {
   @ApiProperty({ example: true })
   @IsBoolean()

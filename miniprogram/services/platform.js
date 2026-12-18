@@ -2,11 +2,25 @@ import { config, runtimeConfig } from '../config/index';
 import { localStorage } from './offline/state';
 import { createConsumer } from './api/catalog';
 import { createClient } from './api/index';
+import { createCatalogCache } from './catalogCache';
 
 const settings = runtimeConfig.api;
 export const demo = config.useMock ? require('./offline/index').demo : null;
-export const api = demo ? null : createClient(settings);
-export const catalog = demo ? null : createConsumer(settings.origin);
+let directory = demo ? null : createCatalogCache(settings, wx);
+export const api = demo
+  ? null
+  : createClient({
+      ...settings,
+      onCatalogChange: () => directory.clear(),
+      onSiteChange(site) {
+        directory.clear();
+        directory = createCatalogCache(site, wx);
+      },
+    });
+export function catalogResource(kind, query, fetch) {
+  return demo ? { refresh: fetch } : directory.resource(kind, query, fetch);
+}
+export const catalog = demo ? null : createConsumer(settings.origin, api.imageUrl);
 export const accounts = ['buyer-a', 'buyer-b', 'manager'];
 const accountKey =
   config.development && 'shop:' + settings.origin + ':' + settings.tenant + ':account';
@@ -33,6 +47,8 @@ export function logout() {
   api.logout();
   pendingLogin = null;
   cache = new Map();
+  // 微信用户主动退出后，返回个人中心时保留未登录状态。
+  if (!config.development) cache.set('signedOut', true);
 }
 
 export function selectAccount(next) {
@@ -57,6 +73,7 @@ export async function shop() {
     pendingLogin = login;
     try {
       await login;
+      cache.delete('signedOut');
     } finally {
       if (pendingLogin === login) pendingLogin = null;
     }
@@ -67,10 +84,7 @@ export async function shop() {
 }
 
 export function imagePath(url) {
-  if (!demo && url && url.startsWith(settings.origin.replace(/\/$/, '') + '/')) {
-    return url.slice(settings.origin.replace(/\/$/, '').length);
-  }
-  return url;
+  return demo ? url : api.imagePath(url);
 }
 
 export async function requestPayment({ orderId, amount }) {

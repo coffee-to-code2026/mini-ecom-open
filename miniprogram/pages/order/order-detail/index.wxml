@@ -12,6 +12,10 @@
       <view class="order-detail__header">
         <view class="title">{{orderStatusDesc}}</view>
         <view class="desc">
+          <text wx:if="{{order.status === 'PENDING_REVIEW'}}">截图已提交，请等待商家核款，勿重复转账</text>
+          <text wx:if="{{order.transferImageId && order.cancelReason === 'TRANSFER_NOT_RECEIVED'}}">商家未查到入账，如已转账请联系商家</text>
+          <text wx:if="{{order.manualTransfer && order.payTime}}">转账已核实，售后请联系商家</text>
+          <text wx:if="{{order.manualTransfer && order.status === 'PAYMENT_TIMEOUT'}}">如已转账，请联系商家核实</text>
           <block wx:if="{{countdownTime > 0}}">
             剩
             <t-count-down
@@ -23,6 +27,27 @@
             自动关闭
           </block>
         </view>
+      </view>
+
+      <view wx:if="{{order.manualTransfer && order.status === 'PENDING_PAYMENT'}}" class="transfer">
+        <view class="transfer-title">转账应付 <text>¥{{order.orderSummary.totalPayAmount}}</text></view>
+        <view class="transfer-ref" bindtap="handleOrderNumCopy">
+          <text>{{orderNo}}</text><text class="transfer-link">复制订单号</text>
+        </view>
+        <block wx:if="{{countdownTime > 0}}">
+          <view wx:if="{{transferError}}" class="transfer-note">{{transferError}}</view>
+          <image wx:elif="{{transferCode}}" class="transfer-code" mode="aspectFit" src="{{transferCode}}"
+            data-url="{{transferCode}}" bindtap="previewTransferImage" binderror="handleCodeError" show-menu-by-longpress />
+          <view wx:else class="transfer-note">正在加载收款码…</view>
+          <block wx:if="{{canTransfer}}">
+            <view class="transfer-note">转账时请备注订单号，并在倒计时结束前提交一张付款截图。提交后请等待商家核款。</view>
+            <view class="transfer-upload">
+              <image wx:if="{{proofPath}}" src="{{proofPath}}" data-url="{{proofPath}}" mode="aspectFill" bindtap="previewTransferImage" />
+              <t-button variant="outline" size="small" disabled="{{submitting}}" bind:tap="chooseProof">{{proofPath ? '重新选择' : '选择付款截图'}}</t-button>
+            </view>
+          </block>
+        </block>
+        <view wx:else class="transfer-note">付款时限已到，如已转账请联系商家核实。</view>
       </view>
 
       <!-- 收货地址/自提信息 -->
@@ -194,7 +219,12 @@
       </view>
     </view>
 
-    <view wx:if="{{1}}" class="bottom-bar">
+    <view wx:if="{{order.manualTransfer && order.status === 'PENDING_PAYMENT'}}" class="bottom-bar transfer-actions">
+      <t-button variant="text" disabled="{{submitting}}" bind:tap="handleCancelOrder">取消订单</t-button>
+      <t-button theme="primary" shape="round" disabled="{{!proofPath || !canTransfer || !countdownTime || submitting}}"
+        loading="{{submitting}}" bind:tap="submitProof">我已转账，提交截图</t-button>
+    </view>
+    <view wx:elif="{{order.buttons.length}}" class="bottom-bar">
       <order-button-bar
         order="{{order}}"
         bindrefresh="getDetail"

@@ -28,6 +28,7 @@ cloudfunctions/unifiedOrder/config.private.js
 cloudfunctions/adminManageAfterService/config.private.js
 cloudfunctions/generateQRCode/config.private.js
 cloudfunctions/createOrder/config.private.js
+/key/
 
 # 云开发 & AI 工具
 .agent/

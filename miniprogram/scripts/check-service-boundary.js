@@ -29,6 +29,11 @@ function scan(file) {
 for (const name of fs.readdirSync(root)) {
   if (!['node_modules', 'scripts', '.eslintrc.js'].includes(name)) scan(name);
 }
+for (const file of ['app.template.json', 'sitemap.template.json']) {
+  if (fs.existsSync(path.join(root, file)))
+    violations.push(file + ' 是构建模板，请放在仓库根目录，避免真机编译时被识别为页面');
+  scan(path.join('..', file));
+}
 for (const file of ['project.config.template.json', 'project.config.json']) {
   const project = JSON.parse(fs.readFileSync(path.join(repo, file), 'utf8'));
   const settings = {

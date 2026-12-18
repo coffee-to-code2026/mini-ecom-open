@@ -2,6 +2,11 @@ const { createSession } = require('./session');
 
 function createClient(options) {
   const { request, publicGet, ...session } = createSession(options);
+  async function changeCatalog(operation) {
+    const result = await operation;
+    options.onCatalogChange?.();
+    return result;
+  }
   const get = (path, query) => request('GET', path, query);
   const id = encodeURIComponent;
   const addressPath = (key) => 'addresses/' + id(key);
@@ -19,6 +24,10 @@ function createClient(options) {
   };
   return {
     ...session,
+    switchTenant(origin, tenant) {
+      session.switchTenant(origin, tenant);
+      options.onSiteChange?.({ origin, tenant });
+    },
     storefront: () => publicGet('home'),
     catalog: () => publicGet('categories'),
     products: (query) => publicGet('goods', query),
@@ -41,7 +50,7 @@ function createClient(options) {
     selectAll: (isSelected) => request('PUT', 'cart/selection', { isSelected }, 'cart'),
     removeCart: (skuId) => request('DELETE', 'cart/items/' + id(skuId), undefined, 'cart'),
     clearInvalid: () => request('DELETE', 'cart/invalid', undefined, 'cart'),
-    createOrder: (body) => request('POST', 'orders', body, 'cart'),
+    createOrder: (body) => changeCatalog(request('POST', 'orders', body, 'cart')),
     orders: (query) => get('orders', query),
     order: (key) => get('orders/' + id(key)),
     orderCounts: () => get('orders/counts'),
@@ -49,7 +58,11 @@ function createClient(options) {
     adminOrder: (key) => get('admin/orders/' + id(key)),
     payOrder: (key, confirm = true) => orderAction(key, 'mock-pay', { confirm }),
     payment: (key) => get('orders/' + id(key) + '/payment'),
-    cancelOrder: (key, reason = '') => orderAction(key, 'cancel', { reason }),
+    transferCode: (key) => get('orders/' + id(key) + '/transfer-code'),
+    submitTransfer: (key, imageId) => orderAction(key, 'transfer', { imageId }),
+    transferProof: (imageId) => get('files/transfer/' + id(imageId)),
+    reviewTransfer: (key, received) => changeCatalog(fulfill(key, 'review-transfer', { received })),
+    cancelOrder: (key, reason = '') => changeCatalog(orderAction(key, 'cancel', { reason })),
     deleteOrder: (key) => request('DELETE', 'orders/' + id(key), undefined, 'orders'),
     confirmReceipt: (key) => orderAction(key, 'confirm'),
     commentOrder: (key, items) => orderAction(key, 'comments', { items }),
@@ -68,7 +81,7 @@ function createClient(options) {
     reviewAfterSale: (key, body) => review(key, 'review', body),
     receiveReturn: (key, body) => review(key, 'receive', body),
     closeAfterSale: (key, remark = '') => review(key, 'close', { remark }),
-    refundAfterSale: (key, body = {}) => review(key, 'mock-refund', body),
+    refundAfterSale: (key, body = {}) => changeCatalog(review(key, 'mock-refund', body)),
     evidence: (key) => get('files/evidence/' + id(key)),
     reportOverview: () => get('admin/reports/overview'),
     distributorOrders: (key, query) =>
@@ -82,23 +95,28 @@ function createClient(options) {
       request('POST', 'admin/distributors/' + id(key) + '/review', body, 'admin/distributors'),
     upload: (purpose, filePath) => request('UPLOAD', 'files/' + id(purpose), filePath),
     categories: (level, parentId) => get(categoryPath(level), parentId ? { parentId } : {}),
-    addCategory: (level, body) => request('POST', categoryPath(level), body, categoryPath(level)),
+    addCategory: (level, body) =>
+      changeCatalog(request('POST', categoryPath(level), body, categoryPath(level))),
     updateCategory: (level, key, body) =>
-      request('PUT', categoryPath(level) + '/' + id(key), body, categoryPath(level)),
+      changeCatalog(request('PUT', categoryPath(level) + '/' + id(key), body, categoryPath(level))),
     deleteCategory: (level, key) =>
-      request('DELETE', categoryPath(level) + '/' + id(key), undefined, categoryPath(level)),
+      changeCatalog(
+        request('DELETE', categoryPath(level) + '/' + id(key), undefined, categoryPath(level))
+      ),
     goods: (query) => get('admin/goods', query),
     brief: (ids) =>
       ids.length ? get('admin/goods/brief', { ids: ids.join(',') }) : Promise.resolve([]),
     product: (key) => get(productPath(key)),
-    addGoods: (body) => request('POST', 'admin/goods', body, 'admin/goods'),
-    updateGoods: (key, body) => request('PUT', productPath(key), body, productPath(key)),
-    deleteGoods: (key) => request('DELETE', productPath(key), undefined, 'admin/goods'),
+    addGoods: (body) => changeCatalog(request('POST', 'admin/goods', body, 'admin/goods')),
+    updateGoods: (key, body) =>
+      changeCatalog(request('PUT', productPath(key), body, productPath(key))),
+    deleteGoods: (key) =>
+      changeCatalog(request('DELETE', productPath(key), undefined, 'admin/goods')),
     stock: (query) => get('admin/stock', query),
     addStock: (skuId, amount) =>
-      request('POST', 'admin/stock/' + id(skuId), { amount }, 'admin/stock'),
+      changeCatalog(request('POST', 'admin/stock/' + id(skuId), { amount }, 'admin/stock')),
     home: () => get('admin/home'),
-    saveHome: (body) => request('PUT', 'admin/home', body, 'admin/home'),
+    saveHome: (body) => changeCatalog(request('PUT', 'admin/home', body, 'admin/home')),
   };
 }
 

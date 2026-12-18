@@ -46,9 +46,9 @@ async function testDatabase(t) {
     require('prisma/package.json').bin.prisma
   );
   execFileSync(process.execPath, [cli, 'migrate', 'deploy'], { stdio: 'inherit' });
-  async function restart(port = 0) {
+  async function restart(port = 0, assetsDirectory) {
     await app?.close();
-    app = await createApp();
+    app = await createApp(assetsDirectory);
     await app.listen(port, '127.0.0.1');
     return app.getUrl();
   }

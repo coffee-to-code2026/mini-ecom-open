@@ -3,33 +3,35 @@
 const yuan = (cents) => cents / 100;
 const tags = (list) => list.map((title) => ({ title }));
 
-function mapAssets(value, origin) {
+function mapAssets(value, imageUrl) {
   if (typeof value === 'string') {
-    return value.startsWith('/assets/mock/') || value.startsWith('/uploads/')
-      ? origin.replace(/\/$/, '') + value
-      : value;
+    return imageUrl(value);
   }
-  if (Array.isArray(value)) return value.map((item) => mapAssets(item, origin));
+  if (Array.isArray(value)) return value.map((item) => mapAssets(item, imageUrl));
   if (value && typeof value === 'object') {
     const mapped = {};
-    for (const key of Object.keys(value)) mapped[key] = mapAssets(value[key], origin);
+    for (const key of Object.keys(value)) mapped[key] = mapAssets(value[key], imageUrl);
     return mapped;
   }
   return value;
 }
 
-function adaptSku(sku, origin) {
+function adaptSku(sku, asset) {
   if (!sku) return null;
   return {
     skuId: sku.skuId,
     price: yuan(sku.priceCents),
     stock: sku.stock,
-    specValues: mapAssets(sku.specValues, origin),
+    specValues: asset(sku.specValues),
   };
 }
 
-function createConsumer(origin) {
-  const asset = (value) => mapAssets(value, origin);
+function createConsumer(origin, imageUrl) {
+  const resolve =
+    imageUrl ||
+    ((path) =>
+      /^\/(assets\/mock|uploads)\//.test(path) ? origin.replace(/\/$/, '') + path : path);
+  const asset = (value) => mapAssets(value, resolve);
   const skuPrice = (g) => yuan(g.defaultSku ? g.defaultSku.priceCents : g.minSalePriceCents);
   const skuImage = (g) => asset(g.defaultSku?.image || g.primaryImage);
   const hasStock = (g) => Boolean(g.defaultSku?.stock || g.spuStockQuantity);
@@ -74,7 +76,7 @@ function createConsumer(origin) {
           minSalePrice: skuPrice(goods),
           minLinePrice: yuan(goods.maxLinePriceCents),
           spuTagList: tags(goods.tags),
-          defaultSku: adaptSku(goods.defaultSku, origin),
+          defaultSku: adaptSku(goods.defaultSku, asset),
           hasStock: hasStock(goods),
         })),
         isLastPage: page.page * page.pageSize >= page.total,
@@ -91,7 +93,7 @@ function createConsumer(origin) {
           originPrice: yuan(goods.maxLinePriceCents),
           tags: goods.tags,
           desc: '',
-          defaultSku: adaptSku(goods.defaultSku, origin),
+          defaultSku: adaptSku(goods.defaultSku, asset),
           hasStock: hasStock(goods),
         })),
         totalCount: page.total,

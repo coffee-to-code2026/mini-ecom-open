@@ -1,5 +1,6 @@
 import { config } from '../../config/index';
 import { api, demo, shop, saveProfile, storage, imagePath } from '../platform';
+import { dispatchLogin } from '../common/login';
 import { OrderStatus } from '../order/orderConfig';
 
 const tags = [
@@ -34,7 +35,10 @@ export async function fetchOrderTagInfos() {
 export async function fetchUserInfo() {
   if (demo)
     return storage.getStorageSync('userInfo') ? saveProfile((await demo.run('login')).data) : {};
-  if (!config.development && !api.authenticated()) return {};
+  if (!config.development && !api.authenticated()) {
+    if (storage.getStorageSync('signedOut')) return {};
+    return dispatchLogin();
+  }
   return saveProfile(await (await shop()).profile());
 }
 

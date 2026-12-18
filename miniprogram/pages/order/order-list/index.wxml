@@ -73,7 +73,7 @@
         <view class="footer">
           <view class="price-total">
             <text>共{{order.goodsList.length}}件商品，</text>
-            <text class="bold-price" decode="{{true}}">实付&nbsp;</text>
+            <text class="bold-price" decode="{{true}}">{{order.amountLabel}}&nbsp;</text>
             <price
               fill
               class="real-pay"

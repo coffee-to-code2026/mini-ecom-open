@@ -1,4 +1,4 @@
-import { storage } from '../../../services/platform';
+import { catalogResource, storage } from '../../../services/platform';
 import { fetchGoodsList as fetchGoodsListService } from '../services/fetchGoodsList';
 import { addCart } from '../../../services/cart/cart';
 import { dispatchLogin } from '../../../services/common/login';
@@ -53,7 +53,20 @@ Page({
     if (categoryName) {
       wx.setNavigationBarTitle({ title: decodeURIComponent(categoryName) });
     }
-    this.resetAndFetch();
+    this.firstShow = true;
+    return this.resetAndFetch();
+  },
+
+  onShow() {
+    if (this.firstShow) {
+      this.firstShow = false;
+      return;
+    }
+    if (!this.data.keyword) return this.fetchGoodsList(true);
+  },
+
+  onPullDownRefresh() {
+    return this.fetchGoodsList(true, true).finally(() => wx.stopPullDownRefresh());
   },
 
   searchGoods(e) {
@@ -63,12 +76,12 @@ Page({
 
   onReachBottom() {
     const { goodsList, loadMoreStatus } = this.data;
-    if (loadMoreStatus !== LOAD_STATUS.MORE) return;
+    if (this.fetching || loadMoreStatus !== LOAD_STATUS.MORE) return;
     if (goodsList.length >= this.total) {
       this.setData({ loadMoreStatus: LOAD_STATUS.NO_MORE });
       return;
     }
-    this.fetchGoodsList(false);
+    return this.fetchGoodsList(false);
   },
 
   // ========== 排序/筛选 ==========
@@ -122,12 +135,12 @@ Page({
   },
 
   resetAndFetch() {
-    this.pageNum = 1;
+    this.query = this.getQueryParams(true);
     return this.fetchGoodsList(true);
   },
 
   handleRetry() {
-    return this.fetchGoodsList(this.retryFromStart);
+    return this.fetchGoodsList(this.retryFromStart, true);
   },
 
   // ========== 数据加载 ==========
@@ -155,52 +168,50 @@ Page({
     return params;
   },
 
-  async fetchGoodsList(reset = true) {
-    const { loadMoreStatus, goodsList = [] } = this.data;
-    if (!reset && loadMoreStatus === LOAD_STATUS.LOADING) return;
+  showPage(result, pageNum) {
+    if (pageNum === 1) this.firstPage = result;
+    this.pageNum = pageNum;
+    this.total = result.totalCount;
+    const goodsList = pageNum === 1 ? result.spuList : this.data.goodsList.concat(result.spuList);
+    this.setData({
+      goodsList,
+      loadMoreStatus: goodsList.length >= this.total ? LOAD_STATUS.NO_MORE : LOAD_STATUS.MORE,
+      hasLoaded: true,
+      loading: false,
+    });
+  },
+
+  async fetchGoodsList(reset = true, force = false) {
+    if (!reset && this.fetching) return;
+    if (!this.query) this.query = this.getQueryParams(true);
+    const key = JSON.stringify(this.query);
+    const params = { ...this.query, pageNum: reset ? 1 : this.pageNum + 1 };
+    const goods = catalogResource('goods', params, () => fetchGoodsListService(params));
+    if (!force && goods.fresh && goods.data === this.firstPage && this.queryKey === key) return;
     this.loadSequence = (this.loadSequence || 0) + 1;
     const sequence = this.loadSequence;
-
-    this.setData({
-      loadMoreStatus: LOAD_STATUS.LOADING,
-      loading: true,
-      ...(reset ? { hasLoaded: false, goodsList: [] } : {}),
-    });
-
+    if (this.queryKey !== key) {
+      this.queryKey = key;
+      this.firstPage = null;
+      this.setData({ hasLoaded: false, goodsList: [] });
+    }
+    if (goods.data && goods.data !== this.firstPage) this.showPage(goods.data, 1);
+    this.fetching = false;
+    if (!force && goods.fresh) return;
+    this.fetching = true;
+    if (!reset || !this.firstPage) {
+      this.setData({ loadMoreStatus: LOAD_STATUS.LOADING, loading: true });
+    }
     try {
-      const params = this.getQueryParams(reset);
-      const result = await fetchGoodsListService(params);
-      if (sequence !== this.loadSequence) return;
-      const { spuList, totalCount = 0 } = result;
-
-      if (totalCount === 0 && reset) {
-        this.total = 0;
-        this.setData({
-          hasLoaded: true,
-          loadMoreStatus: LOAD_STATUS.NO_MORE,
-          loading: false,
-          goodsList: [],
-        });
-        return;
-      }
-
-      const newGoodsList = reset ? spuList : goodsList.concat(spuList);
-      const newLoadMoreStatus =
-        newGoodsList.length >= totalCount ? LOAD_STATUS.NO_MORE : LOAD_STATUS.MORE;
-      this.pageNum = params.pageNum;
-      this.total = totalCount;
-
-      this.setData({
-        goodsList: newGoodsList,
-        loadMoreStatus: newLoadMoreStatus,
-        hasLoaded: true,
-        loading: false,
-      });
+      const result = await goods.refresh(force);
+      if (sequence === this.loadSequence) this.showPage(result, params.pageNum);
     } catch (error) {
       if (sequence !== this.loadSequence) return;
       wx.showToast({ title: error.message || '商品加载失败，请重试', icon: 'none' });
       this.retryFromStart = reset;
       this.setData({ loading: false, loadMoreStatus: LOAD_STATUS.ERROR });
+    } finally {
+      if (sequence === this.loadSequence) this.fetching = false;
     }
   },
 

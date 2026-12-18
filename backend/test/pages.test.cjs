@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { compileFunction } = require('node:vm');
@@ -17,10 +18,14 @@ const shipping = { companyName: '顺丰', companyCode: 'SF', logisticsNo: 'local
 const photo = fs.readFileSync(path.join(root, 'assets/mock/banner-coffee.png'));
 
 // 加载真实小程序模块。只替换微信宿主、计时与 TDesign 反馈，网络经过本地 HTTP。
-function mini(origin, values = new Map()) {
+function mini(origin, values = new Map(), wechatAppId) {
   const runtime = origin
     ? { ...defaults, api: { ...defaults.api, origin } }
     : { ...defaults, api: undefined, demoData: readDemo() };
+  if (wechatAppId) {
+    runtime.api.mode = 'wechat';
+    runtime.wechat = { ...defaults.wechat, appId: wechatAppId };
+  }
   const modules = new Map();
   const messages = [];
   const buffers = new Map();
@@ -125,6 +130,352 @@ function mini(origin, values = new Map()) {
   return { page, load, wx, messages, buffers, platform: load('services/platform') };
 }
 
+test('公开图缓存、版本更新和私有凭证隔离', async (t) => {
+  const database = process.env.DATABASE_URL;
+  t.after(() => {
+    process.env.DATABASE_URL = database;
+  });
+  const { CatalogService } = require('../dist/catalog.service');
+  const { db, origin, restart, service } = await testDatabase(t);
+  await seed(db);
+  const header = 'x-mock-assets-version';
+  const first = await fetch(origin + '/api/v1/home');
+  const version = first.headers.get(header);
+  assert.equal(first.status, 200);
+  assert.match(version, /^[a-f0-9]{16}$/);
+  async function request(route, status, options) {
+    const response = await fetch(origin + '/api/v1/' + route, options);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get(header), version);
+    return response;
+  }
+  await request('users/me', 401);
+  await request('missing', 404);
+  const login = await request('auth/dev-login', 201, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: 'manager' }),
+  });
+  const headers = { Authorization: 'Bearer ' + (await login.json()).accessToken };
+  await request('users/me', 200, { headers });
+  t.mock.method(
+    service(CatalogService),
+    'getCategories',
+    () => {
+      throw new Error('模拟分类读取失败');
+    },
+    { times: 1 }
+  );
+  await request('categories', 500);
+  const mp = mini(origin, new Map([['shop:' + origin + ':local:account', 'manager']]));
+  const api = await mp.platform.shop();
+  const home = mp.page('home/home');
+  await home.onShow();
+  const category = mp.page('category/index');
+  await category.onShow();
+  const listing = mp.page('goods/list/index');
+  await listing.onLoad({});
+  await listing.onShow();
+  const get = mp.wx.request;
+  const calls = [];
+  mp.wx.request = (args) => {
+    calls.push(args.url);
+    get(args);
+  };
+  await home.onShow();
+  await category.onShow();
+  await listing.onShow();
+  assert.deepEqual(calls, []);
+  await home.onPullDownRefresh();
+  assert.deepEqual(calls, [origin + '/api/v1/home', origin + '/api/v1/goods']);
+  for (const src of [
+    home.data.goodsList[0].primaryImage,
+    category.data.list[0].thumbnail,
+    listing.data.goodsList[0].thumb,
+  ]) {
+    assert(src.endsWith('?v=' + version));
+  }
+  const image = origin + '/assets/mock/banner-coffee.png';
+  const url = home.data.imgSrcs[0];
+  assert.equal(url, image + '?v=' + version);
+  assert.equal(mp.platform.imagePath(url), '/assets/mock/banner-coffee.png');
+  assert.equal(mp.platform.imagePath(url + '&x=1'), url.slice(origin.length) + '&x=1');
+  assert.equal(
+    mp.platform.imagePath('https://cdn.test/a.png?v=' + version),
+    'https://cdn.test/a.png?v=' + version
+  );
+  const editor = mp.load('pages/admin/services/homeConfigMgr');
+  const config = await editor.getHomeConfig();
+  assert.equal(config.swiper[0].image, url);
+  await editor.saveHomeConfig(config);
+  calls.length = 0;
+  await home.onShow();
+  assert.deepEqual(calls, [origin + '/api/v1/home', origin + '/api/v1/goods']);
+  assert.equal((await api.storefront()).swiper[0].image, '/assets/mock/banner-coffee.png');
+
+  const switched = browsing(new Map());
+  switched.wx.request = get;
+  const next = switched.platform.api;
+  const former = next.imageUrl('/assets/mock/banner-coffee.png');
+  next.switchTenant(origin + '/', 'local');
+  await next.login('manager');
+  const nextEditor = switched.load('pages/admin/services/homeConfigMgr');
+  const nextConfig = await nextEditor.getHomeConfig();
+  assert.equal(nextConfig.swiper[0].image, url);
+  assert.equal(switched.platform.imagePath(former), former);
+  assert.equal(switched.platform.imagePath(url), '/assets/mock/banner-coffee.png');
+  await nextEditor.saveHomeConfig(nextConfig);
+  assert.equal((await next.storefront()).swiper[0].image, '/assets/mock/banner-coffee.png');
+
+  async function checkCache(address, seconds) {
+    const response = await fetch(address);
+    assert.equal(response.status, 200);
+    const expected = 'public, max-age=' + seconds + (seconds ? ', immutable' : '');
+    assert.equal(response.headers.get('cache-control'), expected);
+    const conditional = await fetch(address, {
+      cache: 'no-cache',
+      headers: { 'If-None-Match': response.headers.get('etag') },
+    });
+    assert.equal(conditional.status, 304);
+    assert.equal(conditional.headers.get('cache-control'), expected);
+  }
+  await checkCache(image, 0);
+  await checkCache(image + '?v=obsolete', 0);
+  await checkCache(url, 2592000);
+  await checkCache(api.imageUrl('/assets/mock/avatar-1.png'), 604800);
+  const upload = (purpose) => api.upload(purpose, 'wxfile://test.png');
+  const product = await upload('catalog');
+  assert.notEqual((await upload('catalog')).url, product.url);
+  await checkCache(origin + product.url, 2592000);
+  await checkCache(origin + (await upload('avatar')).url, 604800);
+  await checkCache(origin + (await upload('comment')).url, 0);
+  mp.platform.selectAccount('buyer-a');
+  await mp.platform.shop();
+  const buyer = await request('auth/dev-login', 201, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: 'buyer-a' }),
+  });
+  headers.Authorization = 'Bearer ' + (await buyer.json()).accessToken;
+  for (const purpose of ['transfer', 'evidence']) {
+    const proof = await upload(purpose);
+    const response = await request('files/' + purpose + '/' + proof.key, 200, { headers });
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    await request('files/' + purpose + '/' + proof.key, 401);
+  }
+
+  const directory = path.join(process.env.UPLOAD_DIR, 'sample');
+  fs.mkdirSync(directory);
+  const file = path.join(directory, 'banner-coffee.png');
+  async function release(bytes) {
+    fs.writeFileSync(file, bytes);
+    const site = await restart(0, directory);
+    return (await fetch(site + '/api/v1/home')).headers.get(header);
+  }
+  const before = await release(photo);
+  assert.equal(await release(photo), before);
+  const after = await release(fs.readFileSync(path.join(root, 'assets/mock/banner-gift.png')));
+  assert.match(after, /^[a-f0-9]{16}$/);
+  assert.notEqual(before, after);
+});
+
+function browsing(values) {
+  const mp = mini('https://shop.test', values, 'test');
+  const calls = [];
+  mp.wx.request = (request) => calls.push(request);
+  async function take(path) {
+    await new Promise((resolve) => setImmediate(resolve));
+    const call = calls.shift();
+    assert.equal(call?.url, 'https://shop.test/api/v1/' + path);
+    return call;
+  }
+  return { ...mp, calls, take };
+}
+
+function reply(call, data, version = '0000000000000001') {
+  call.success({ statusCode: 200, header: { 'X-Mock-Assets-Version': version }, data });
+}
+
+function productPage(id, page = 1) {
+  return {
+    items: [
+      { id, title: id, primaryImage: '/assets/mock/goods.png', tags: [], minSalePriceCents: 100 },
+    ],
+    total: 2,
+    page,
+    pageSize: 1,
+  };
+}
+
+test('首页跨启动复用，分组切换、过期刷新和部分失败不串商品', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const values = new Map();
+  const coldStart = browsing(values);
+  const home = coldStart.page('home/home');
+  const first = home.onShow();
+  const config = {
+    swiper: [],
+    tabList: [
+      { text: '咖啡', spuIds: ['a'] },
+      { text: '面包', spuIds: ['b'] },
+    ],
+  };
+  reply(await coldStart.take('home'), config);
+  const late = await coldStart.take('goods');
+  const other = home.handleTabChange({ detail: { value: 1 } });
+  assert.deepEqual(home.data.goodsList, []);
+  reply(await coldStart.take('goods'), productPage('b'));
+  await other;
+  reply(late, productPage('a'));
+  await first;
+  assert.equal(home.data.goodsList[0].spuId, 'b');
+  await home.onShow();
+  assert.equal(home.data.selectedTabIndex, 1);
+  assert.equal(coldStart.calls.length, 0);
+
+  const warm = browsing(values);
+  const page = warm.page('home/home');
+  await page.onShow();
+  assert.equal(page.data.goodsList[0].spuId, 'a');
+  assert.equal(warm.calls.length, 0);
+  time += 120000;
+  const reload = page.onShow();
+  reply(await warm.take('goods'), productPage('a'), '0000000000000002');
+  await reload;
+  assert(page.data.goodsList[0].primaryImage.endsWith('?v=0000000000000002'));
+
+  time += 300000;
+  const restored = browsing(values);
+  const stale = restored.page('home/home');
+  const loading = stale.onShow();
+  assert.equal(stale.data.goodsList[0].spuId, 'a');
+  assert.equal(stale.data.pageLoading, false);
+  reply(await restored.take('home'), { swiper: [], tabList: [{ text: '新组', spuIds: ['c'] }] });
+  const failed = await restored.take('goods');
+  assert.equal(failed.data.ids, 'c');
+  failed.fail({ errMsg: 'offline' });
+  await loading;
+  assert.deepEqual(stale.data.goodsList, []);
+  assert.equal(stale.data.goodsListLoadStatus, 3);
+  const retry = stale.handleRetry();
+  reply(await restored.take('goods'), productPage('c'));
+  await retry;
+  const refresh = stale.onPullDownRefresh();
+  (await restored.take('home')).fail({ errMsg: 'offline' });
+  await refresh;
+  assert.equal(stale.data.goodsList[0].spuId, 'c');
+  assert.match(restored.messages.at(-1), /重试/);
+});
+
+test('商品首屏和分页、筛选乱序、下拉重试及关键词隔离', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const values = new Map();
+  const mp = browsing(values);
+  const list = mp.page('goods/list/index');
+  list.pageSize = 1;
+  const first = list.onLoad({ categoryId: 'fruit' });
+  list.onShow();
+  reply(await mp.take('goods'), productPage('a'));
+  await first;
+  const second = list.onReachBottom();
+  const pageTwo = await mp.take('goods');
+  assert.equal(pageTwo.data.page, 2);
+  reply(pageTwo, productPage('b', 2));
+  await second;
+  await list.onShow();
+  assert.equal(list.data.goodsList.length, 2);
+  time += 120000;
+  const refresh = list.onShow();
+  list.onReachBottom();
+  (await mp.take('goods')).fail({ errMsg: 'offline' });
+  await refresh;
+  assert.equal(list.data.goodsList.length, 2);
+  assert.equal(mp.calls.length, 0);
+  const retry = list.handleRetry();
+  reply(await mp.take('goods'), productPage('c'));
+  await retry;
+  assert.deepEqual(
+    list.data.goodsList.map((row) => row.spuId),
+    ['c']
+  );
+  const slow = list.onPullDownRefresh();
+  const late = await mp.take('goods');
+  list.handlePriceSort();
+  assert.deepEqual(list.data.goodsList, []);
+  const sorted = await mp.take('goods');
+  assert.equal(sorted.data.sort, 'priceAsc');
+  reply(sorted, productPage('sorted'));
+  reply(late, productPage('late'));
+  await slow;
+  assert.equal(list.data.goodsList[0].spuId, 'sorted');
+  list.setData({ keyword: 'private-search' });
+  const search = list.resetAndFetch();
+  reply(await mp.take('goods'), productPage('private-result'));
+  await search;
+  assert.doesNotMatch(JSON.stringify([...values]), /private-/);
+  for (const row of JSON.parse([...values.values()][0])) {
+    assert.equal(JSON.parse(row.key)[1].pageNum, 1);
+  }
+});
+
+test('分类普通请求合并、强刷优先、存储过期、容量与故障处理', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const values = new Map();
+  const mp = browsing(values);
+  const page = mp.page('category/index');
+  const old = Promise.all([page.onShow(), page.onShow()]);
+  const late = await mp.take('categories');
+  assert.equal(mp.calls.length, 0);
+  const forced = page.onPullDownRefresh();
+  reply(await mp.take('categories'), [{ id: 'new', children: [] }]);
+  await forced;
+  reply(late, [{ id: 'old', children: [] }]);
+  await old;
+  assert.equal(page.data.list[0].groupId, 'new');
+  const { createCatalogCache } = mp.load('services/catalogCache');
+  const cache = (tenant = 'local') =>
+    createCatalogCache({ origin: 'https://shop.test', tenant }, mp.wx);
+  const categories = (instance) => instance.resource('categories', {}, async () => []);
+  assert.equal(categories(cache()).data[0].groupId, 'new');
+  assert.equal(categories(cache('other')).data, undefined);
+  time += 1800000;
+  assert.equal(categories(cache()).fresh, false);
+  assert.equal(categories(cache()).data.length, 1);
+  time += 86400000;
+  assert.equal(categories(cache()).data, undefined);
+  const instance = cache();
+  const resource = (id, size = 1) =>
+    instance.resource('goods', { categoryId: id }, async () => ({
+      totalCount: 1,
+      spuList: [{ spuId: 'a'.repeat(size) }],
+    }));
+  for (let i = 0; i < 17; i++) await resource(i).refresh();
+  assert.equal(resource(0).data, undefined);
+  assert(resource(1).fresh);
+  await resource(1, 250000).refresh();
+  assert.equal(resource(1).data, undefined);
+  assert(resource(16).fresh);
+  const [key] = values.keys();
+  values.set(key, 'broken');
+  assert.equal(categories(cache()).data, undefined);
+  const pending = resource(3).refresh();
+  mp.wx.removeStorageSync = () => {
+    throw new Error('remove failed');
+  };
+  instance.clear();
+  await assert.rejects(pending, /目录已变化/);
+  assert.equal(resource(16).data, undefined);
+  mp.wx.setStorageSync = () => {
+    throw new Error('quota');
+  };
+  const full = cache();
+  assert.deepEqual(await categories(full).refresh(), []);
+  assert.equal(categories(full).data, undefined);
+});
+
 async function selectGoods(mp) {
   const home = mp.page('home/home');
   await home.fetchHomePageData();
@@ -168,6 +519,205 @@ async function checkout(mp, pickup = false) {
   assert(nextList.length, mp.messages.join(' '));
   return nextList[0];
 }
+
+test('微信个人中心按需建号、退出和重登，开发账号切换独立生效', async (t) => {
+  const database = process.env.DATABASE_URL;
+  t.after(() => {
+    process.env.DATABASE_URL = database;
+    delete process.env.WECHAT_APP_ID;
+    delete process.env.WECHAT_APP_SECRET;
+  });
+  const { db, origin } = await testDatabase(t);
+  const appId = 'wx' + '1'.repeat(16);
+  process.env.WECHAT_APP_ID = appId;
+  process.env.WECHAT_APP_SECRET = randomBytes(24).toString('hex');
+  const localFetch = globalThis.fetch;
+  let attempts = 0;
+  let rejectCode = false;
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    if (String(url).startsWith(origin + '/')) return localFetch(url, options);
+    assert.equal(url.origin + url.pathname, 'https://api.weixin.qq.com/sns/jscode2session');
+    assert.equal(url.searchParams.get('appid'), appId);
+    assert.equal(url.searchParams.get('js_code'), 'code-' + ++attempts);
+    return Response.json(rejectCode ? { errcode: 40029 } : { openid: 'same-user' });
+  });
+  let codes = 0;
+  function wechatClient() {
+    const mp = mini(origin, new Map(), appId);
+    mp.wx.login = ({ success }) => success({ code: 'code-' + ++codes });
+    return mp;
+  }
+
+  const mp = wechatClient();
+  await mp.platform.api.products({});
+  assert.equal(codes, 0);
+  const center = mp.page('usercenter/index');
+  await Promise.all([center.loadLoginStatus(), center.loadLoginStatus()]);
+  assert.equal(attempts, 1, mp.messages.join(' '));
+  assert.equal(center.data.account, '');
+  assert.equal(center.data.userInfo.role, 'buyer');
+  const id = center.data.userInfo.id;
+  assert(id);
+  await mp.load('services/usercenter/fetchUsercenter').updateUserInfo({ nickName: '测试昵称' });
+  await center.loadLoginStatus();
+  assert.equal(center.data.userInfo.nickName, '测试昵称');
+  assert.equal(attempts, 1);
+
+  mp.wx.showModal = ({ success }) => success({ confirm: true });
+  mp.page('user/person-info/index').handleLogout();
+  await center.loadLoginStatus();
+  assert.equal(center.data.currAuthStep, 1);
+  assert.equal(attempts, 1);
+  rejectCode = true;
+  await center.executeLogin();
+  assert.match(mp.messages.at(-1), /微信登录码无效/);
+  await center.loadLoginStatus();
+  assert.equal(attempts, 2);
+  assert.equal(center.data.currAuthStep, 1);
+  rejectCode = false;
+  await center.executeLogin();
+  assert.equal(center.data.userInfo.id, id);
+  assert.equal(attempts, 3);
+
+  await db.userInfo.update({ where: { id }, data: { role: 'admin' } });
+  mp.platform.logout();
+  const restarted = wechatClient().page('usercenter/index');
+  await restarted.loadLoginStatus();
+  assert.equal(restarted.data.userInfo.id, id);
+  assert.equal(restarted.data.userInfo.nickName, '测试昵称');
+  assert.equal(restarted.data.isAdmin, true);
+  assert.equal(await db.userInfo.count(), 1);
+  assert.equal(attempts, 4);
+
+  const dev = mini(origin);
+  let current = dev.page('usercenter/index');
+  await current.loadLoginStatus();
+  dev.wx.reLaunch = ({ url }) => {
+    assert.equal(url, '/pages/usercenter/index');
+    current = dev.page('usercenter/index');
+  };
+  for (const account of ['manager', 'buyer-b']) {
+    const tapIndex = dev.platform.accounts.indexOf(account);
+    dev.wx.showActionSheet = ({ success }) => success({ tapIndex });
+    current.switchAccount();
+    await current.loadLoginStatus();
+    assert.equal(current.data.account, account);
+    assert.equal(current.data.userInfo.role, account === 'manager' ? 'admin' : 'buyer');
+  }
+  assert.equal(attempts, 4);
+});
+
+test('人工转账：结算、待付重进、上传、店长看图核款及买家状态', async (t) => {
+  const database = process.env.DATABASE_URL;
+  t.after(() => {
+    process.env.DATABASE_URL = database;
+  });
+  const { db, origin } = await testDatabase(t);
+  await seed(db);
+  fs.writeFileSync(path.join(process.env.UPLOAD_DIR, 'transfer.png'), photo);
+  const mp = mini(origin);
+  const { wx, page, platform, buffers } = mp;
+  let target;
+  wx.redirectTo = wx.navigateTo = ({ url }) => {
+    target = url;
+  };
+  wx.showModal = async () => {
+    throw new Error('转账下单不应触发模拟支付');
+  };
+  await selectGoods(mp);
+  const order = await checkout(mp, true);
+  const id = order._id;
+  assert.equal(order.status, 'PENDING_PAYMENT');
+  assert.equal(target, '/pages/order/order-detail/index?orderId=' + id);
+  const list = page('order/order-list/index');
+  target = '';
+  await list.handlePay({ detail: { order: { orderId: id } } });
+  assert.equal(target, '/pages/order/order-detail/index?orderId=' + id);
+  const detail = page('order/order-detail/index');
+  detail.setData({ orderId: id });
+  await detail.fetchDetail();
+  assert.deepEqual(buffers.get(detail.data.transferCode), photo);
+  assert.equal(detail.data.order.orderSummary.totalPayAmount, '29.90');
+  assert.deepEqual(detail.data.order.buttons, []);
+  wx.chooseMedia = async () => ({
+    tempFiles: [{ tempFilePath: 'wxfile://test.png', size: photo.length }],
+  });
+  await detail.chooseProof();
+  const upload = wx.uploadFile;
+  wx.uploadFile = ({ fail }) => fail({ errMsg: '测试断网' });
+  await detail.submitProof();
+  assert.equal(detail.data.order.status, 'PENDING_PAYMENT');
+  assert.equal(detail.data.submitting, false);
+  wx.uploadFile = upload;
+  const request = wx.request;
+  wx.request = (opt) =>
+    opt.url.endsWith('/transfer') && opt.method === 'POST'
+      ? request({ ...opt, success: () => opt.fail({ errMsg: '测试丢失回执' }) })
+      : request(opt);
+  await Promise.all([detail.submitProof(), detail.submitProof()]);
+  wx.request = request;
+  assert.equal(detail.data.orderStatusDesc, '待核款');
+  assert.equal(detail.data.order.orderSummary.isPaid, false);
+  assert.equal(detail.data.countdownTime, 0);
+  assert.equal(buffers.size, 0);
+  assert.equal(await db.manualTransfer.count(), 1);
+  await list.reloadPageData('ALL');
+  assert.equal(list.data.orderList[0].statusDesc, '待核款');
+  assert.deepEqual(list.data.orderList[0].buttons, []);
+  assert.equal((await platform.api.orderCounts()).length, 4);
+  assert.equal(list.data.tabs.find((row) => row.key === 'PENDING_PAYMENT').info, 0);
+  platform.selectAccount('manager');
+  const admin = page('admin/order/list/index');
+  await admin.refresh();
+  assert.equal(admin.data.orderList[0].actionMode, 'review');
+  await admin.openProof(id);
+  assert.deepEqual(buffers.get(admin.data.proofUrl), photo);
+  admin.onProofLoad({ currentTarget: { dataset: { url: admin.data.proofUrl } } });
+  const event = { currentTarget: { dataset: { id, received: true } } };
+  wx.showModal = async () => ({ confirm: false });
+  await admin.onReviewTap(event);
+  assert.equal(await db.payment.count(), 0);
+  wx.showModal = async () => ({ confirm: true });
+  await Promise.all([admin.onReviewTap(event), admin.onReviewTap(event)]);
+  assert.equal(buffers.size, 0);
+  assert.equal(admin.data.orderList[0].actionMode, 'pickup');
+  assert.equal(await db.payment.count(), 1);
+  platform.selectAccount('buyer-a');
+  await detail.fetchDetail();
+  assert.equal(detail.data.orderStatusDesc, '待提货');
+  assert.equal(detail.data.order.orderSummary.isPaid, true);
+  assert.deepEqual(detail.data.order.buttons, []);
+  await list.reloadPageData('ALL');
+  assert.deepEqual(list.data.orderList[0].buttons, []);
+  await selectGoods(mp);
+  const unpaid = await checkout(mp, true);
+  const pending = page('order/order-detail/index');
+  pending.setData({ orderId: unpaid._id });
+  await pending.fetchDetail();
+  await pending.chooseProof();
+  await pending.submitProof();
+  platform.selectAccount('manager');
+  admin.setData({ currentStatus: 'PENDING_REVIEW' });
+  await admin.refresh();
+  assert.equal(admin.data.orderList.length, 1);
+  await admin.openProof(unpaid._id);
+  const close = { currentTarget: { dataset: { id: unpaid._id, received: false } } };
+  await admin.onReviewTap(close);
+  assert.equal((await platform.api.adminOrder(unpaid._id)).status, 'PENDING_REVIEW');
+  admin.onProofLoad({ currentTarget: { dataset: { url: admin.data.proofUrl } } });
+  await admin.onReviewTap(close);
+  assert.equal(admin.data.orderList.length, 0);
+  platform.selectAccount('buyer-a');
+  await pending.fetchDetail();
+  assert.equal(pending.data.order.cancelReason, 'TRANSFER_NOT_RECEIVED');
+  assert.equal(pending.data.order.status, 'CANCELED_NOT_PAYMENT');
+  assert.equal(pending.data.order.orderSummary.isPaid, false);
+  assert.equal(await db.payment.count(), 1);
+  assert.equal(buffers.size, 0);
+  pending.onUnload();
+  admin.onUnload();
+  detail.onUnload();
+});
 
 test('独立离线构建从首页到下单，重启读取已支付订单', async () => {
   const values = new Map();

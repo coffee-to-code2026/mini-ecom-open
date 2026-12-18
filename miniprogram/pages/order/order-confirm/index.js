@@ -10,7 +10,7 @@ import { config, runtimeConfig } from '../../../config/index';
 
 Page({
   data: {
-    offline: config.simulatedPayment,
+    offline: config.useMock,
     loading: true,
 
     // 简化：直接使用商品列表，不分店铺
@@ -536,6 +536,9 @@ Page({
     wx.hideLoading();
 
     // 5.2 按构建模式处理支付
+    if (paymentParams.manualTransfer) {
+      return wx.redirectTo({ url: '/pages/order/order-detail/index?orderId=' + orderId });
+    }
     await requestPayment({
       ...paymentParams,
     });

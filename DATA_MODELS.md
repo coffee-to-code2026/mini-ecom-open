@@ -24,7 +24,8 @@
 | PostgreSQL 表 | 归属和字段 |
 | --- | --- |
 | order、order_item | 保存支付、发货、收货、取消、删除时间与物流快照，isCommented 默认 false。canceledQuantity 默认零，履约量取原数量减取消量 |
-| payment、refund、trade_notification | 每单唯一成功支付，退款按次记录金额、结果与原因，同一售后最多一次成功。每笔处理对应唯一事件，事件、金额、状态和库存同事务落库 |
+| payment、refund、trade_notification | 每单唯一成功支付，退款按次记录金额、结果与原因，同一售后最多一次成功。模拟资金处理对应唯一事件，事件、金额、状态和库存同事务落库 |
+| transfer_code、manual_transfer | [人工转账](docs/ARCHITECTURE.md#人工转账核款)按 SHA-256 保存固定码快照。每单绑定一个版本，提交时关联唯一的 transfer 用途 trade_image，核款时保存店长和时间，到账写 payment，未到账关单。历史模拟单没有此关联 |
 | after_sale、after_sale_item、after_sale_event | orderId 唯一，申请、审核、实际退款金额分列。每行记录申请数量和已验可售数量，历史按事件序号保存操作者、动作、原因和金额 |
 | comments、trade_image | 新评价关联订单和 SKU，服务及物流评分可空。评价图和售后凭证记录用户、用途和文件位置，凭证仅绑定一份售后 |
 

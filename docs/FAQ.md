@@ -33,7 +33,7 @@ A：可以。改 `pages/usercenter/index.wxml` + `index.js`。资料更新统一
 A：
 
 1. 在 `miniprogram/pages/<your-page>/` 下新建 wxml/wxss/js/json
-2. 同步注册到 [miniprogram/app.template.json](../miniprogram/app.template.json) 与 [miniprogram/sitemap.template.json](../miniprogram/sitemap.template.json)
+2. 在仓库根目录的 [app.template.json](../app.template.json) 注册页面，并核对 [sitemap.template.json](../sitemap.template.json) 的收录规则。
 3. 运行 `npm run sync:tenant -- <brand>` 重新生成 `app.json` / `sitemap.json`
 
 ### Q：能否禁用某个页面（如不需要分销员）？

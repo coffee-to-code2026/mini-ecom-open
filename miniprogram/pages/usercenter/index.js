@@ -1,7 +1,7 @@
 import { storage, accounts, currentAccount, selectAccount } from '../../services/platform';
 import { fetchOrderTagInfos, fetchUserInfo } from '../../services/usercenter/fetchUsercenter';
 import { dispatchLogin } from '../../services/common/login';
-import { applyDistributor, setReferrer } from '../../services/usercenter/qrcode';
+import { applyDistributor } from '../../services/usercenter/qrcode';
 import { OrderStatus } from '../../services/order/orderConfig';
 import { runtimeConfig, config } from '../../config/index';
 import Toast from 'tdesign-miniprogram/toast/index';
@@ -163,21 +163,8 @@ Page({
     });
   },
 
-  editReferrer() {
-    wx.showModal({
-      title: '设置推荐人',
-      editable: true,
-      placeholderText: '已通过审核的分销员 ID',
-      success: async ({ confirm, content }) => {
-        if (!confirm || !content.trim()) return;
-        try {
-          await setReferrer(content.trim());
-          wx.showToast({ title: '推荐人已设置' });
-        } catch (error) {
-          wx.showToast({ title: error.message, icon: 'none' });
-        }
-      },
-    });
+  showUnavailable() {
+    wx.showToast({ title: '功能暂未开放', icon: 'none' });
   },
 
   // 用户卡片点击统一入口
@@ -212,6 +199,7 @@ Page({
 
     switch (type) {
       case 'qrcode': {
+        if (!config.useMock) return this.showUnavailable();
         this.handleGenerateQRCode();
         break;
       }
@@ -225,14 +213,7 @@ Page({
         break;
       }
       case 'help-center': {
-        Toast({
-          context: this,
-          selector: '#t-toast',
-          message: '你点击了帮助中心',
-          icon: '',
-          duration: 1000,
-        });
-        break;
+        return this.showUnavailable();
       }
       case 'point': {
         Toast({
