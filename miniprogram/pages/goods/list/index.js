@@ -1,9 +1,8 @@
-import { catalogResource, storage } from '../../../services/platform';
+import { catalogResource } from '../../../services/platform';
 import { fetchGoodsList as fetchGoodsListService } from '../services/fetchGoodsList';
 import { addCart } from '../../../services/cart/cart';
-import { dispatchLogin } from '../../../services/common/login';
+import { cartUser } from '../../../utils/cartLogin';
 import Toast from 'tdesign-miniprogram/toast/index';
-import Dialog from 'tdesign-miniprogram/dialog/index';
 
 const SORT_FIELD = {
   OVERALL: 0,
@@ -248,37 +247,8 @@ Page({
       return;
     }
 
-    const userInfo = storage.getStorageSync('userInfo');
-    if (userInfo && userInfo._openid) {
-      await this.performAddToCart(userInfo._openid, goods);
-    } else {
-      Dialog.confirm({
-        title: '您尚未登录',
-        content: '登录后即可将商品加入购物车',
-        confirmBtn: '立即登录',
-        cancelBtn: '暂不登录',
-      })
-        .then(() => this.handleLoginAndAddToCart(goods))
-        .catch(() => {});
-    }
-  },
-
-  async handleLoginAndAddToCart(goods) {
-    wx.showLoading({ title: '正在登录...', mask: true });
-    try {
-      const userData = await dispatchLogin();
-      if (userData) {
-        storage.setStorageSync('userInfo', userData);
-        wx.hideLoading();
-        await this.performAddToCart(userData._openid, goods);
-      } else {
-        wx.hideLoading();
-        Toast({ context: this, selector: '#t-toast', message: '登录失败，请重试' });
-      }
-    } catch (err) {
-      wx.hideLoading();
-      Toast({ context: this, selector: '#t-toast', message: `登录失败: ${err.errMsg || ''}` });
-    }
+    const user = await cartUser();
+    if (user) await this.performAddToCart(user._openid, goods);
   },
 
   async performAddToCart(openId, goods) {

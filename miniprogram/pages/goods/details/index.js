@@ -7,9 +7,7 @@ import {
   getGoodsDetailsCommentsCount,
 } from '../services/fetchGoodsDetailsComments';
 import { addCart } from '../../../services/cart/cart';
-import { dispatchLogin } from '../../../services/common/login';
-
-import Dialog from 'tdesign-miniprogram/dialog/index';
+import { cartUser } from '../../../utils/cartLogin';
 
 Page({
   data: {
@@ -241,53 +239,10 @@ Page({
   async handleAddToCartConfirm() {
     if (!this.validateSelection()) return;
 
-    const userInfo = storage.getStorageSync('userInfo');
-    if (userInfo && userInfo._openid) {
-      // 已登录，直接执行添加购物车的核心逻辑
-      await this._performAddToCart(userInfo._openid);
-    } else {
-      // 未登录，弹窗提示
-      Dialog.confirm({
-        title: '您尚未登录',
-        content: '登录后即可将商品加入购物车',
-        confirmBtn: '立即登录',
-        cancelBtn: '暂不登录',
-      })
-        .then(() => {
-          // 用户点击“立即登录”，执行登录并加购的流程
-          this.executeLoginAndAddToCart();
-        })
-        .catch(() => {
-          // 用户点击“暂不登录”或关闭弹窗
-        });
-    }
-  },
-  /**
-   * 执行登录并自动加入购物车的函数
-   */
-  async executeLoginAndAddToCart() {
-    wx.showLoading({ title: '正在登录...', mask: true });
-    try {
-      const userData = await dispatchLogin();
-      if (userData) {
-        storage.setStorageSync('userInfo', userData);
-        wx.hideLoading();
-        // 登录成功后，立即执行添加购物车的核心逻辑
-        await this._performAddToCart(userData._openid);
-      } else {
-        wx.hideLoading();
-        Toast({ context: this, selector: '#t-toast', message: '登录失败，请重试' });
-      }
-    } catch (err) {
-      wx.hideLoading();
-      Toast({ context: this, selector: '#t-toast', message: `登录失败: ${err.errMsg || ''}` });
-    }
+    const user = await cartUser();
+    if (user) await this._performAddToCart(user._openid);
   },
 
-  /**
-   * 封装的、实际执行“添加购物车”操作的核心函数
-   * @param {string} openId 用户的 openId
-   */
   async _performAddToCart(openId) {
     try {
       const goods = this.buildCartGoods();

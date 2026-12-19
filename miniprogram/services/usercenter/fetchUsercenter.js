@@ -36,10 +36,11 @@ export async function fetchUserInfo() {
   if (demo)
     return storage.getStorageSync('userInfo') ? saveProfile((await demo.run('login')).data) : {};
   if (!config.development && !api.authenticated()) {
-    if (storage.getStorageSync('signedOut')) return {};
+    if (api.signedOut()) return {};
     return dispatchLogin();
   }
-  return saveProfile(await (await shop()).profile());
+  await (await shop()).profile();
+  return storage.getStorageSync('userInfo');
 }
 
 export async function updateUserInfo(fields) {
@@ -49,5 +50,6 @@ export async function updateUserInfo(fields) {
     await demo.run('manageUser', { action: 'updateInfo', payload });
     return fetchUserInfo();
   }
-  return saveProfile(await (await shop()).updateProfile(payload));
+  await (await shop()).updateProfile(payload);
+  return storage.getStorageSync('userInfo');
 }

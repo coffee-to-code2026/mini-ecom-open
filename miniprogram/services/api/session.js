@@ -1,3 +1,5 @@
+const { wechatSession, expiresAt, maxIdle } = require('./wechatSession');
+
 function apiError(code, message, fields = {}) {
   return Object.assign(new Error(message), fields, { code });
 }
@@ -34,8 +36,46 @@ function responseData(response) {
 function createSession(options) {
   const platform = options.wx || wx;
   let config = site(options.origin, options.tenant);
-  let current = null;
+  const storeFor = (site) =>
+    options.wechatAppId && wechatSession(platform, site, options.wechatAppId);
+  let store = storeFor(config);
+  const saved = store?.read();
+  let signedOut = Boolean(saved?.signedOut);
+  let current = saved?.credential ? saved : null;
   let assetsVersion = '';
+
+  function clearSession(exit = false) {
+    current = null;
+    signedOut = Boolean(store && exit);
+    store?.save(signedOut ? { signedOut: true } : null);
+    options.onSessionClear?.();
+  }
+
+  function active() {
+    if (current?.activeAt != null && Date.now() - current.activeAt >= maxIdle) clearSession();
+    return current;
+  }
+
+  function touch(session) {
+    // 同一分钟内的并发请求合并为一次同步存储写入。
+    if (session.activeAt != null && Date.now() - session.activeAt >= 60000) {
+      store.remember(session);
+    }
+  }
+
+  function acceptProfile(session, user) {
+    check(session);
+    if (!user?.id || user.id !== session.userId) {
+      clearSession();
+      throw apiError('IDENTITY_MISMATCH', '登录用户或租户不匹配');
+    }
+    session.user = user;
+    session.restored = false;
+    signedOut = false;
+    if (session.account === undefined) store?.remember(session);
+    options.onProfile?.(user);
+    return user;
+  }
 
   function receive(siteAtStart, resolve) {
     return (response) => {
@@ -97,15 +137,20 @@ function createSession(options) {
     }
     session.userId = result.user.id;
     // 即使服务器两次返回相同的令牌，凭证对象仍能区分迟到的 401。
-    session.credential = { token: result.accessToken };
-    return result.user;
+    const token = result.accessToken;
+    session.credential = { token, expiresAt: store && !dev ? expiresAt(platform, token) : null };
+    return acceptProfile(session, result.user);
   }
 
   function renew(session) {
     if (!session.pending) {
       session.pending = authenticate(session)
         .catch((error) => {
-          if (current === session) current = null;
+          if (current === session) {
+            if (error.code === 'IDENTITY_MISMATCH') clearSession(signedOut);
+            else if (store && session.credential) session.credential.expiresAt = 0;
+            else current = null;
+          }
           throw error;
         })
         .finally(() => {
@@ -116,12 +161,39 @@ function createSession(options) {
   }
 
   function login(account) {
+    if (current) clearSession();
     current = { ...config, account };
     return renew(current);
   }
 
+  function needsRenewal(session) {
+    const expiry = session.credential?.expiresAt;
+    return expiry != null && expiry <= Date.now() + 5 * 60000;
+  }
+
+  // 冷启动只校验一次缓存身份。加购、购物车和个人中心共用这次恢复。
+  async function resume() {
+    const session = active();
+    if (!session) return;
+    if (session.recovery) return session.recovery;
+    if (session.pending) return session.pending;
+    if (session.restored) options.onProfile?.(session.user);
+    if (needsRenewal(session)) return renew(session);
+    if (session.restored) {
+      session.recovery = send(session, 'GET', 'users/me')
+        .then((user) => acceptProfile(session, user))
+        .finally(() => {
+          session.recovery = null;
+        });
+      return session.recovery;
+    }
+    touch(session);
+    return session.user;
+  }
+
   async function send(session, method, path, data, retried = false) {
     if (session.pending) await session.pending;
+    else if (!retried && needsRenewal(session)) await renew(session);
     check(session);
     const credential = session.credential;
     const args = {
@@ -153,11 +225,15 @@ function createSession(options) {
   }
 
   async function request(method, path, data, refreshPath) {
-    const session = current;
+    const session = active();
     try {
       if (!session) throw apiError('UNAUTHORIZED', '请先登录', { status: 401 });
+      if (session.restored || session.recovery) await resume();
+      check(session);
       const result = await send(session, method, path, data);
       check(session);
+      if (path === 'users/me' && (store || options.onProfile)) acceptProfile(session, result);
+      else touch(session);
       return result;
     } catch (error) {
       if (error.code === 'SESSION_CHANGED') throw error;
@@ -205,7 +281,10 @@ function createSession(options) {
   return {
     request,
     publicGet,
-    authenticated: () => Boolean(current?.credential),
+    authenticated: () => Boolean(active()?.credential && !current.restored),
+    hasSession: () => Boolean(active()),
+    signedOut: () => signedOut,
+    resume,
     login,
     imageUrl,
     imagePath(url) {
@@ -214,11 +293,14 @@ function createSession(options) {
       return path.replace(/^(\/assets\/mock\/[\w.-]+\.png)\?v=[a-f0-9]{16}$/, '$1');
     },
     logout() {
-      current = null;
+      clearSession(true);
     },
     switchTenant(origin, tenant) {
-      current = null;
-      config = site(origin, tenant);
+      const next = site(origin, tenant);
+      clearSession(signedOut);
+      config = next;
+      store = storeFor(config);
+      signedOut = Boolean(store?.read()?.signedOut);
       assetsVersion = '';
     },
     preview(path) {

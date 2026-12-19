@@ -1,4 +1,8 @@
-<block wx:if="{{isLogin}}">
+<view wx:if="{{authState === 'loading'}}" class="empty-login-wrap">加载中…</view>
+<view wx:elif="{{authState === 'error'}}" class="empty-login-wrap">
+  <t-button bind:tap="loadCartData" theme="primary">重新加载</t-button>
+</view>
+<block wx:elif="{{isLogin}}">
   <!-- 购物车商品列表 -->
   <block wx:if="{{cartList.length > 0 || invalidList.length > 0}}">
     <!-- 有效商品列表 -->

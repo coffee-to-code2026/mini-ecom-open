@@ -4,6 +4,139 @@ const { createClient } = require('../../miniprogram/services/api');
 const { cosThumb } = require('../../miniprogram/utils/image');
 const origin = 'http://127.0.0.1:3100';
 
+function wechatStore(t) {
+  const values = new Map();
+  const appId = 'wx1234567890abcdef';
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const advance = (minutes) => {
+    now += minutes * 60000;
+  };
+  function client(overrides = {}) {
+    const calls = [];
+    const wx = {
+      getStorageSync: (key) => structuredClone(values.get(key)),
+      setStorageSync: (key, value) => values.set(key, structuredClone(value)),
+      removeStorageSync: (key) => values.delete(key),
+      base64ToArrayBuffer: (s) => Buffer.from(s, 'base64'),
+      login: ({ success }) => success({ code: 'fresh' }),
+      request: (req) => calls.push(req),
+    };
+    const api = createClient({ origin, tenant: 'local', wechatAppId: appId, wx, ...overrides });
+    async function take(path) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const req = calls.shift();
+      assert(req, '缺少请求 ' + path);
+      assert.equal(req.url, origin + '/api/v1/' + path);
+      return req;
+    }
+    async function issue(id = 'a', minutes = 120) {
+      const req = await take('auth/wechat');
+      const iat = Math.floor(now / 1000);
+      const claims = { sub: id, tenant: 'local', iat, exp: iat + minutes * 60 };
+      const accessToken =
+        'jwt.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.sig';
+      const user = { id, nickName: '买家', role: 'admin', phoneNumber: '123' };
+      req.success({ statusCode: 201, data: { tenant: 'local', user, accessToken } });
+      return accessToken;
+    }
+    return { api, take, issue, calls };
+  }
+  return { client, advance, values };
+}
+
+test('微信登录记录隔离站点、租户和 AppID，旧 1 小时凭证在临期前复用', async (t) => {
+  const { client, advance, values } = wechatStore(t);
+  const first = client();
+  const login = first.api.login();
+  const token = await first.issue('a', 60);
+  await login;
+  assert.equal(values.size, 1);
+  assert.doesNotMatch(JSON.stringify([...values.values()]), /phoneNumber|role/);
+  for (const options of [
+    { origin: 'https://other.test' },
+    { tenant: 'other' },
+    { wechatAppId: 'other' },
+  ]) {
+    const other = client(options);
+    assert.equal(await other.api.resume(), undefined);
+    assert.equal(other.calls.length, 0);
+  }
+  advance(54);
+  const next = client();
+  const resume = next.api.resume();
+  const profile = await next.take('users/me');
+  assert.equal(profile.header.Authorization, 'Bearer ' + token);
+  profile.success({ statusCode: 200, data: { id: 'a', role: 'buyer' } });
+  assert.equal((await resume).role, 'buyer');
+  advance(1);
+  const pending = Promise.all([next.api.resume(), next.api.addCart('sku'), next.api.cart()]);
+  const renewed = await next.issue();
+  for (const method of ['POST', 'GET']) {
+    const req = await next.take('cart');
+    assert.equal(req.method, method);
+    assert.equal(req.header.Authorization, 'Bearer ' + renewed);
+    req.success({ statusCode: 200, data: [] });
+  }
+  await pending;
+  assert.equal(next.calls.length, 0);
+});
+
+test('微信冷启动 401 更新凭证，退出后迟到的资料不能重新写入缓存', async (t) => {
+  const { client, advance } = wechatStore(t);
+  const first = client();
+  const login = first.api.login();
+  await first.issue();
+  await login;
+  advance(1);
+  const next = client();
+  const restoring = next.api.resume();
+  (await next.take('users/me')).success({ statusCode: 401, data: {} });
+  const token = await next.issue();
+  const retried = await next.take('users/me');
+  assert.equal(retried.header.Authorization, 'Bearer ' + token);
+  retried.success({ statusCode: 200, data: { id: 'a' } });
+  await restoring;
+
+  const fresh = client();
+  const stale = assert.rejects(fresh.api.resume(), { code: 'SESSION_CHANGED' });
+  const profile = await fresh.take('users/me');
+  assert.equal(profile.header.Authorization, 'Bearer ' + token);
+  fresh.api.logout();
+  profile.success({ statusCode: 200, data: { id: 'a' } });
+  await stale;
+  assert.equal(client().api.signedOut(), true);
+});
+
+test('微信登录按活跃时间滚动 30 天，冷启动换码失败可重试，身份变化清空记录', async (t) => {
+  const { client, advance } = wechatStore(t);
+  const day = 24 * 60;
+  const first = client();
+  const login = first.api.login();
+  await first.issue();
+  await login;
+  advance(29 * day);
+  const next = client();
+  const retry = assert.rejects(next.api.resume(), { code: 'NETWORK_ERROR' });
+  (await next.take('auth/wechat')).fail({ errMsg: 'offline' });
+  await retry;
+  const fresh = client();
+  const restored = fresh.api.resume();
+  await fresh.issue();
+  await restored;
+  advance(29 * day);
+  const mismatch = client();
+  const denied = assert.rejects(mismatch.api.resume(), { code: 'IDENTITY_MISMATCH' });
+  await mismatch.issue('b');
+  await denied;
+  assert.equal(await client().api.resume(), undefined);
+  const explicit = mismatch.api.login();
+  await mismatch.issue('b');
+  await explicit;
+  advance(30 * day);
+  assert.equal(await client().api.resume(), undefined);
+});
+
 function fakeClient(onConflict, onCatalogChange) {
   const calls = [];
   const notices = [];

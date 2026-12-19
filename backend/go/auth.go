@@ -14,6 +14,11 @@ import (
 
 const profile = `id,"nickName",gender,"avatarUrl","phoneNumber",role,"distributorStatus"`
 
+const (
+	defaultAccessTokenLifetime = time.Hour
+	wechatAccessTokenLifetime  = 2 * time.Hour
+)
+
 func (a *app) auth(r *gin.Engine) {
 	if a.dev {
 		a.handle(r, "POST", "auth/dev-login", "", func(q *request) any {
@@ -28,7 +33,7 @@ func (a *app) auth(r *gin.Engine) {
 	a.handle(r, "POST", "auth/wechat", "", func(q *request) any {
 		code := str(q.body("WechatLogin")["code"])
 		openid := q.exchange(code, http.DefaultTransport)
-		return q.login("wx:"+q.appID+":"+openid, "buyer", "微信用户")
+		return q.loginFor("wx:"+q.appID+":"+openid, "buyer", "微信用户", wechatAccessTokenLifetime)
 	})
 }
 
@@ -70,13 +75,22 @@ func (c config) exchange(code string, transport http.RoundTripper) string {
 }
 
 func (q *request) login(identity, role, nickname string) M {
+	return q.loginFor(identity, role, nickname, defaultAccessTokenLifetime)
+}
+
+func (q *request) loginFor(identity, role, nickname string, lifetime time.Duration) M {
 	exec(q.tx, `INSERT INTO user_info(id,tenant,identity,role,"nickName","updatedAt") VALUES(?,?,?,?,?,now()) ON CONFLICT(tenant,identity) DO UPDATE SET "updatedAt"=now()`, uuid(), q.tenant, identity, role, nickname)
 	user := one(q.tx, "SELECT "+profile+" FROM user_info WHERE tenant=? AND identity=?", q.tenant, identity)
+	signed := q.signAccessToken(str(user["id"]), lifetime)
+	return M{"tenant": q.tenant, "accessToken": signed, "user": user}
+}
+
+func (q *request) signAccessToken(userID string, lifetime time.Duration) string {
 	now := time.Now().Unix()
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"tenant": q.tenant, "sub": user["id"], "jti": uuid(), "iat": now, "exp": now + 3600})
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"tenant": q.tenant, "sub": userID, "jti": uuid(), "iat": now, "exp": now + int64(lifetime/time.Second)})
 	signed, e := token.SignedString([]byte(q.secret))
 	check(e)
-	return M{"tenant": q.tenant, "accessToken": signed, "user": user}
+	return signed
 }
 
 func (q *request) authenticate(access string) {

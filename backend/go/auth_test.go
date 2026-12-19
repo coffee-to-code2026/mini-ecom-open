@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 type upstream func(*http.Request) (*http.Response, error)
@@ -81,6 +83,30 @@ func TestWechat(t *testing.T) {
 			}))
 			if got != "fixture" {
 				t.Fatal("身份不匹配")
+			}
+		})
+	}
+}
+
+func TestAccessTokenLifetime(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		lifetime time.Duration
+		seconds  float64
+	}{
+		{"微信", wechatAccessTokenLifetime, 7200},
+		{"开发", defaultAccessTokenLifetime, 3600},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := &request{app: &app{config: config{secret: "fixture"}}}
+			signed := q.signAccessToken("user", tc.lifetime)
+			token, err := jwt.Parse(signed, func(*jwt.Token) (any, error) { return []byte(q.secret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
+			if err != nil || !token.Valid {
+				t.Fatalf("签发凭证无效: %v", err)
+			}
+			claims := token.Claims.(jwt.MapClaims)
+			if claims["exp"].(float64)-claims["iat"].(float64) != tc.seconds {
+				t.Fatalf("有效期应为 %v 秒，实际 exp=%v iat=%v", tc.seconds, claims["exp"], claims["iat"])
 			}
 		})
 	}

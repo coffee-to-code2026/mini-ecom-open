@@ -158,7 +158,7 @@ async function changeAvatar(filePath) {
 }
 ```
 
-登录态仅存在当前客户端内存中。切换身份调用 `shop.login('buyer-b')`，切换商户调用 `shop.switchTenant(origin, tenant)` 后重新登录。`shop.logout()` 清空会话。401 仅重试读取，409 自动刷新并可通过 `onConflict(error, latest)` 接收最新数据。修改商品先用 `product(id)` 取出详情，去掉只读 `id` 并保留 `updatedAt`，再调用 `updateGoods(id, body)`。同一 SKU 的变更保留原有业务码。
+默认 API 客户端仅在内存中保留登录态。微信小程序按站点、租户和 AppID 记住登录 30 天，活跃时顺延。Go 微信凭证有效期 2 小时，兼容旧版 1 小时凭证。进入前台或访问受保护接口时，剩余 5 分钟内自动换码。主动退出后再次打开需手动登录。切换身份调用 `shop.login('buyer-b')`，切换商户调用 `shop.switchTenant(origin, tenant)` 后重新登录。`shop.logout()` 清空会话。401 仅重试读取，409 自动刷新并可通过 `onConflict(error, latest)` 接收最新数据。修改商品先用 `product(id)` 取出详情，去掉只读 `id` 并保留 `updatedAt`，再调用 `updateGoods(id, body)`。同一 SKU 的变更保留原有业务码。
 
 头像、商品和评价图使用公开路径 `url`，图片显示调用 `shop.imageUrl(url)`，预览用 `shop.preview(url)`。售后图片通过 `shop.upload('evidence', filePath)` 上传，申请时传 `images: [key]`，本人和店长用 `shop.evidence(key)` 读取 MIME 类型和 Base64 数据。上传或保存失败时保留原图。上传文件存放在项目的 `.local/project-resources/dev/uploads/`，首次上传时创建。开发进程重启后需重新登录。
 

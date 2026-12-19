@@ -1,4 +1,4 @@
-import { storage, accounts, currentAccount, selectAccount } from '../../services/platform';
+import { accounts, currentAccount, selectAccount } from '../../services/platform';
 import { fetchOrderTagInfos, fetchUserInfo } from '../../services/usercenter/fetchUsercenter';
 import { dispatchLogin } from '../../services/common/login';
 import { applyDistributor } from '../../services/usercenter/qrcode';
@@ -104,7 +104,7 @@ const TWO = 2; // 已登录，未授权用户信息
 const THREE = 3; // 已登录，已授权
 
 Page({
-  data: getDefaultData(),
+  data: { ...getDefaultData(), authState: 'loading' },
 
   onLoad() {
     this.getLocalVersionInfo();
@@ -113,7 +113,7 @@ Page({
   onShow() {
     this.getTabBar().init();
     // 每次进入页面都检查登录状态
-    this.loadLoginStatus();
+    return this.loadLoginStatus();
   },
   onPullDownRefresh() {
     this.handlePullDownRefresh();
@@ -132,13 +132,15 @@ Page({
   },
 
   async loadLoginStatus() {
+    this.setData({ authState: 'loading', isAdmin: false, orderTagInfos });
     try {
       const userInfo = await fetchUserInfo();
       if (!userInfo._openid) {
-        this.setData(getDefaultData());
+        this.setData({ ...getDefaultData(), authState: 'ready' });
         return;
       }
       this.setData({
+        authState: 'ready',
         userInfo,
         account: currentAccount(),
         isAdmin: userInfo.role === 'admin',
@@ -148,7 +150,9 @@ Page({
       this.setData({ orderTagInfos: counts });
     } catch (error) {
       if (error.code === 'SESSION_CHANGED') return;
-      this.setData({ isAdmin: false });
+      if (this.data.authState === 'loading' || error.code === 'IDENTITY_MISMATCH') {
+        this.setData({ ...getDefaultData(), authState: 'error' });
+      }
       wx.showToast({ title: error.message || '加载失败，请下拉重试', icon: 'none' });
     }
   },
@@ -173,7 +177,7 @@ Page({
 
     if (currAuthStep === ONE) {
       // 状态一：未登录，执行登录
-      this.executeLogin();
+      return this.executeLogin();
     } else {
       // 状态二/三：已登录，统一跳转到个人信息页进行完善/修改
       wx.navigateTo({ url: '/pages/user/person-info/index' });
@@ -184,8 +188,7 @@ Page({
   async executeLogin() {
     wx.showLoading({ title: '正在登录...' });
     try {
-      const userData = await dispatchLogin();
-      storage.setStorageSync('userInfo', userData);
+      await dispatchLogin();
       await this.init();
     } catch (err) {
       Toast({ context: this, selector: '#t-toast', message: `登录调用失败: ${err.message}` });

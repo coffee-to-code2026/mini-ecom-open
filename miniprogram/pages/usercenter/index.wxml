@@ -1,6 +1,10 @@
 <view class="user-center-card">
+  <view wx:if="{{authState === 'loading'}}" class="user-center-card__header">加载中…</view>
+  <view wx:elif="{{authState === 'error'}}" class="user-center-card__header" bind:tap="loadLoginStatus">
+    加载失败，点击重试
+  </view>
   <!-- 未登录的情况 -->
-  <block wx:if="{{currAuthStep === 1}}">
+  <block wx:elif="{{currAuthStep === 1}}">
     <view class="user-center-card__header" bind:tap="handleUserCardClick">
       <t-avatar
         wx:if="{{userInfo.avatarUrl}}"
@@ -14,7 +18,7 @@
     </view>
   </block>
   <!-- 已登录但未授权用户信息情况 -->
-  <block wx:if="{{currAuthStep === 2}}">
+  <block wx:elif="{{currAuthStep === 2}}">
     <view class="user-center-card__header" bind:tap="handleUserCardClick">
       <t-avatar
         wx:if="{{userInfo.avatarUrl}}"
@@ -28,7 +32,7 @@
     </view>
   </block>
   <!-- 已登录且已经授权用户信息的情况 -->
-  <block wx:if="{{currAuthStep === 3}}">
+  <block wx:elif="{{currAuthStep === 3}}">
     <view class="user-center-card__header" bind:tap="handleUserCardClick">
       <t-avatar
         wx:if="{{userInfo.avatarUrl}}"

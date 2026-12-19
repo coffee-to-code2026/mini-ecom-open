@@ -1,11 +1,10 @@
-import { catalogResource, storage } from '../../services/platform';
+import { catalogResource } from '../../services/platform';
 import { config } from '../../config/index';
 import { fetchHome } from '../../services/home/home';
 import { fetchGoodsListBySpuIds } from '../../services/good/fetchGoods';
 import Toast from 'tdesign-miniprogram/toast/index';
-import Dialog from 'tdesign-miniprogram/dialog/index'; // 1. 引入 Dialog
 import { addCart } from '../../services/cart/cart'; // 2. 引入加入购物车的服务
-import { dispatchLogin } from '../../services/common/login';
+import { cartUser } from '../../utils/cartLogin';
 
 const GoodsListLoadStatus = {
   NONE: 0, // 未加载/初始
@@ -238,56 +237,10 @@ Page({
       return;
     }
 
-    const userInfo = storage.getStorageSync('userInfo');
-    if (userInfo && userInfo._openid) {
-      // 场景一：用户已登录，直接执行加购
-      await this.performAddToCart(userInfo._openid, goods);
-    } else {
-      // 场景二：用户未登录，弹窗引导
-      Dialog.confirm({
-        title: '您尚未登录',
-        content: '登录后即可将商品加入购物车',
-        confirmBtn: '立即登录',
-        cancelBtn: '暂不登录',
-      })
-        .then(() => {
-          // 用户点击“立即登录”，执行登录并加购的流程
-          this.handleLoginAndAddToCart(goods);
-        })
-        .catch(() => {
-          // 用户点击“暂不登录”或关闭弹窗，不执行任何操作
-        });
-    }
+    const user = await cartUser();
+    if (user) await this.performAddToCart(user._openid, goods);
   },
 
-  /**
-   * 封装的、执行登录并自动加入购物车的函数
-   * @param {Object} goods 要加入购物车的商品信息
-   */
-  async handleLoginAndAddToCart(goods) {
-    wx.showLoading({ title: '正在登录...', mask: true });
-    try {
-      const userData = await dispatchLogin();
-      if (userData) {
-        storage.setStorageSync('userInfo', userData);
-        wx.hideLoading();
-        // 登录成功后，立即执行添加购物车的核心逻辑
-        await this.performAddToCart(userData._openid, goods);
-      } else {
-        wx.hideLoading();
-        Toast({ context: this, selector: '#t-toast', message: '登录失败，请重试' });
-      }
-    } catch (err) {
-      wx.hideLoading();
-      Toast({ context: this, selector: '#t-toast', message: `登录失败: ${err.errMsg || ''}` });
-    }
-  },
-
-  /**
-   * 封装的、实际执行“添加购物车”操作的核心函数
-   * @param {string} openId 用户的 openId
-   * @param {Object} goods 商品信息（含 defaultSku）
-   */
   async performAddToCart(openId, goods) {
     try {
       // 构建购物车数据，使用默认 SKU 信息

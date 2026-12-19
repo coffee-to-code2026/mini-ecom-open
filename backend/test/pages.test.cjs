@@ -18,7 +18,7 @@ const shipping = { companyName: '顺丰', companyCode: 'SF', logisticsNo: 'local
 const photo = fs.readFileSync(path.join(root, 'assets/mock/banner-coffee.png'));
 
 // 加载真实小程序模块。只替换微信宿主、计时与 TDesign 反馈，网络经过本地 HTTP。
-function mini(origin, values = new Map(), wechatAppId) {
+function mini(origin, values = new Map(), wechatAppId, options = {}) {
   const runtime = origin
     ? { ...defaults, api: { ...defaults.api, origin } }
     : { ...defaults, api: undefined, demoData: readDemo() };
@@ -29,6 +29,7 @@ function mini(origin, values = new Map(), wechatAppId) {
   const modules = new Map();
   const messages = [];
   const buffers = new Map();
+  const dialogs = [];
   let sequence = 0;
   const unexpected = () => {
     throw new Error('离线模式发起网络请求');
@@ -56,6 +57,7 @@ function mini(origin, values = new Map(), wechatAppId) {
     navigateBack() {},
     redirectTo() {},
     reLaunch() {},
+    switchTab() {},
   };
   if (origin) {
     const send = wx.request;
@@ -81,6 +83,14 @@ function mini(origin, values = new Map(), wechatAppId) {
     setTimeout: (fn) => fn(),
   };
   function load(name, dir = root) {
+    if (name === 'tdesign-miniprogram/dialog/index') {
+      return {
+        confirm(config) {
+          dialogs.push(config);
+          return Promise.resolve(options.confirmDialog ? options.confirmDialog(config) : undefined);
+        },
+      };
+    }
     if (name.startsWith('tdesign-miniprogram/')) return ({ message }) => messages.push(message);
     if (name === 'dayjs') return require(require.resolve('dayjs', { paths: [root] }));
     const filename = require.resolve(path.resolve(dir, name));
@@ -126,8 +136,137 @@ function mini(origin, values = new Map(), wechatAppId) {
       },
     };
   }
-  load('app').onLaunch({});
-  return { page, load, wx, messages, buffers, platform: load('services/platform') };
+  const mp = { page, load, wx, messages, buffers, dialogs, platform: load('services/platform') };
+  options.setup?.(mp);
+  const app = load('app');
+  app.onLaunch({});
+  return { ...mp, app };
+}
+
+function jwtFor(userId, expiresIn = 7200, tenant = 'local') {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const issuedAt = Math.floor(Date.now() / 1000);
+  return [
+    encode({ alg: 'HS256', typ: 'JWT' }),
+    encode({ tenant, sub: userId, iat: issuedAt, exp: issuedAt + expiresIn, jti: 'test' }),
+    'test-signature',
+  ].join('.');
+}
+
+const wechatProfile = {
+  id: 'wx-user-1',
+  nickName: '回访用户',
+  gender: 0,
+  avatarUrl: '',
+  phoneNumber: '',
+  role: 'buyer',
+  distributorStatus: 'NONE',
+};
+
+const wechatOrderCounts = [
+  'PENDING_PAYMENT',
+  'PENDING_DELIVERY',
+  'PENDING_RECEIPT',
+  'COMPLETE',
+].map((orderStatus) => ({ orderStatus, orderNum: 0 }));
+
+// 每次启动都创建新的小程序进程，只共享微信本地存储。换码响应可挂起模拟弱网。
+function wechatPages(values, { cancel, onAuth, profile = wechatProfile } = {}) {
+  const calls = [];
+  const tabs = [];
+  const mp = mini('https://shop.test', values, 'wx' + '2'.repeat(16), {
+    async confirmDialog() {
+      if (cancel) throw new Error('cancel');
+    },
+    setup({ wx }) {
+      wx.canIUse = () => false;
+      wx.switchTab = ({ url }) => tabs.push(url);
+      wx.login = ({ success }) => {
+        calls.push('wx.login');
+        success({ code: 'wx-code' });
+      };
+      wx.request = (request) => {
+        const route = request.method + ' ' + new URL(request.url).pathname.slice('/api/v1/'.length);
+        calls.push(route);
+        if (route === 'POST auth/wechat') {
+          const complete = () =>
+            request.success({
+              statusCode: 201,
+              data: { tenant: 'local', accessToken: jwtFor(profile.id), user: profile },
+            });
+          if (onAuth) return onAuth(complete, request.fail);
+          return complete();
+        }
+        const data = {
+          'GET users/me': profile,
+          'GET orders/counts': wechatOrderCounts,
+          'GET cart': cartItems,
+          'POST cart': {},
+        };
+        assert(Object.hasOwn(data, route), '意外请求 ' + route);
+        assert.match(request.header.Authorization, /^Bearer /);
+        if (route === 'POST cart') assert.equal(request.data.skuId, 'sku-1');
+        request.success({ statusCode: 200, data: data[route] });
+      };
+    },
+  });
+  return { ...mp, calls, tabs };
+}
+
+async function wechatStorage(signedOut = false) {
+  const values = new Map();
+  const mp = wechatPages(values);
+  await mp.load('services/common/login').dispatchLogin();
+  if (signedOut) mp.platform.logout();
+  return values;
+}
+
+const cartItems = [
+  {
+    id: 'cart-1',
+    skuId: 'sku-1',
+    title: '冷萃咖啡',
+    priceCents: 1200,
+    quantity: 1,
+    isSelected: true,
+    valid: true,
+    specInfo: [],
+    thumb: '/assets/mock/goods.png',
+  },
+];
+
+const simpleGoods = {
+  spuId: 'spu-1',
+  skuId: 'sku-1',
+  title: '冷萃咖啡',
+  thumb: '/assets/mock/goods.png',
+  price: 12,
+  hasStock: true,
+  defaultSku: { skuId: 'sku-1', price: 12, stock: 5, specValues: [] },
+};
+
+function addTarget(mp, kind) {
+  if (kind !== 'detail') {
+    const page = mp.page(kind === 'home' ? 'home/home' : 'goods/list/index');
+    page.setData({ goodsList: [simpleGoods] });
+    return () => page.handleAddCart({ currentTarget: { dataset: { index: 0 } } });
+  }
+  const page = mp.page('goods/details/index');
+  page.setData({
+    isAllSelectedSku: true,
+    selectItem: { skuId: 'sku-1', price: 12, quantity: 5 },
+    buyNum: 1,
+    details: {
+      spuId: 'spu-1',
+      title: '冷萃咖啡',
+      primaryImage: '/assets/mock/goods.png',
+      specList: [],
+      minSalePrice: 12,
+    },
+    selectedSku: {},
+    primaryImage: '/assets/mock/goods.png',
+  });
+  return () => page.handleAddToCartConfirm();
 }
 
 test('公开图缓存、版本更新和私有凭证隔离', async (t) => {
@@ -605,6 +744,169 @@ test('微信个人中心按需建号、退出和重登，开发账号切换独�
     assert.equal(current.data.userInfo.role, account === 'manager' ? 'admin' : 'buyer');
   }
   assert.equal(attempts, 4);
+});
+
+test('微信回访恢复会话，购物车和首页、列表、详情加购无需重新登录', async () => {
+  const mp = wechatPages(await wechatStorage());
+  const cart = mp.page('cart/index');
+  const center = mp.page('usercenter/index');
+  for (const [name, branch] of [
+    ['cart', 'wx:elif="{{isLogin}}"'],
+    ['usercenter', 'wx:elif="{{currAuthStep === 1}}"'],
+  ]) {
+    const wxml = fs.readFileSync(path.join(root, 'pages', name, 'index.wxml'), 'utf8');
+    const loading = wxml.indexOf(`wx:if="{{authState === 'loading'}}"`);
+    assert(loading >= 0 && loading < wxml.indexOf(branch));
+    assert.match(wxml, /authState === 'error'/);
+  }
+  assert.equal(cart.data.authState, 'loading');
+  assert.equal(center.data.authState, 'loading');
+  assert.equal(center.data.isAdmin, false);
+  // 在冷启动资料请求返回前立即加购。
+  const adds = ['home', 'list', 'detail'].map((kind) => addTarget(mp, kind)());
+  await Promise.all([cart.loadCartData(), center.loadLoginStatus(), ...adds]);
+  assert.equal(cart.data.authState, 'ready');
+  assert.equal(cart.data.isLogin, true);
+  assert.equal(cart.data.totalAmount, 12);
+  assert.equal(center.data.authState, 'ready');
+  assert.equal(center.data.userInfo.nickName, '回访用户');
+  assert.equal(center.data.currAuthStep, 2);
+  assert.equal(center.data.isAdmin, false);
+  assert.equal(mp.dialogs.length, 0);
+  assert.equal(mp.calls.includes('wx.login'), false);
+  assert.equal(mp.calls.filter((call) => call === 'GET users/me').length, 1);
+  assert.equal(mp.calls.filter((call) => call === 'POST cart').length, 3);
+});
+
+test('微信凭证过期并发只换码一次，临时失败有重试入口并刷新资料', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const values = await wechatStorage();
+  time += 7201000;
+  let failLogin;
+  const mp = wechatPages(values, {
+    profile: { ...wechatProfile, nickName: '已刷新' },
+    onAuth(complete, fail) {
+      if (failLogin) return complete();
+      failLogin = fail;
+    },
+  });
+  const cart = mp.page('cart/index');
+  const center = mp.page('usercenter/index');
+  const load = () => Promise.all([cart.loadCartData(), center.loadLoginStatus()]);
+  const pending = load();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(cart.data.authState, 'loading');
+  assert.equal(center.data.authState, 'loading');
+  assert.deepEqual(mp.calls, ['wx.login', 'POST auth/wechat']);
+  failLogin({ errMsg: 'request:fail network' });
+  await pending;
+  assert.equal(cart.data.authState, 'error');
+  assert.equal(center.data.authState, 'error');
+  assert.equal(center.data.isAdmin, false);
+  assert.equal(mp.dialogs.length, 0);
+  assert.equal(mp.calls.length, 2);
+  await load();
+  assert.equal(cart.data.isLogin, true);
+  assert.equal(cart.data.authState, 'ready');
+  assert.equal(center.data.authState, 'ready');
+  assert.equal(center.data.userInfo.nickName, '已刷新');
+  assert.equal(mp.calls.filter((call) => call === 'wx.login').length, 2);
+});
+
+test('微信回访进入前台提前五分钟续期，购物车和我的共用续登', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const mp = wechatPages(await wechatStorage());
+  await mp.platform.returningUser();
+  time += 115 * 60000;
+  mp.app.onShow();
+  assert.equal(mp.calls.at(-1), 'wx.login');
+  const cart = mp.page('cart/index');
+  const center = mp.page('usercenter/index');
+  await Promise.all([cart.loadCartData(), center.loadLoginStatus()]);
+  assert.equal(cart.data.isLogin, true);
+  assert.equal(center.data.currAuthStep, 2);
+  assert.equal(mp.calls.filter((call) => call === 'wx.login').length, 1);
+  assert.equal(mp.calls.filter((call) => call === 'POST auth/wechat').length, 1);
+});
+
+test('微信续登挂起时退出，迟到响应不能恢复会话或继续购物车请求', async (t) => {
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const values = await wechatStorage();
+  let finish;
+  const mp = wechatPages(values, {
+    onAuth(complete) {
+      finish = complete;
+    },
+  });
+  const cart = mp.page('cart/index');
+  await cart.loadCartData();
+  assert.equal(cart.data.isLogin, true);
+  time += 115 * 60000;
+  const pending = cart.loadCartData();
+  await new Promise((resolve) => setImmediate(resolve));
+  mp.platform.logout();
+  finish();
+  await pending;
+  assert.equal(mp.calls.filter((call) => call === 'GET cart').length, 1);
+  assert.equal(mp.platform.storage.getStorageSync('userInfo'), undefined);
+  const restarted = wechatPages(values);
+  const center = restarted.page('usercenter/index');
+  await center.loadLoginStatus();
+  assert.equal(center.data.currAuthStep, 1);
+  assert.deepEqual(restarted.calls, []);
+});
+
+test('微信主动退出跨启动保持退出，购物车显式登录留在本页', async () => {
+  const values = await wechatStorage(true);
+  const mp = wechatPages(new Map(values), { cancel: true });
+  const center = mp.page('usercenter/index');
+  await center.loadLoginStatus();
+  assert.equal(center.data.authState, 'ready');
+  assert.equal(center.data.currAuthStep, 1);
+  await assert.rejects(mp.platform.shop(), { status: 401 });
+  assert.deepEqual(mp.tabs, ['/pages/usercenter/index']);
+  assert.match(mp.messages.at(-1), /请先登录/);
+  const cart = mp.page('cart/index');
+  await cart.loadCartData();
+  assert.equal(cart.data.isLogin, false);
+  assert.equal(mp.tabs.at(-1), '/pages/home/home');
+  assert.deepEqual(mp.calls, []);
+  assert.match(mp.dialogs[0].content, /登录后即可查看您的购物车商品/);
+  await cart.navigateToLogin();
+  assert.equal(cart.data.totalAmount, 12);
+  assert.equal(mp.tabs.length, 2);
+  const confirm = wechatPages(values);
+  const page = confirm.page('cart/index');
+  await page.loadCartData();
+  assert.equal(page.data.isLogin, true);
+  assert.equal(page.data.totalAmount, 12);
+  assert.deepEqual(confirm.tabs, []);
+  assert.deepEqual(confirm.calls, ['wx.login', 'POST auth/wechat', 'GET cart']);
+});
+
+test('微信主动退出后个人中心和三处加购显式登录，取消不建号', async () => {
+  const values = await wechatStorage(true);
+  const mp = wechatPages(new Map(values));
+  const center = mp.page('usercenter/index');
+  await center.loadLoginStatus();
+  assert.deepEqual(mp.calls, []);
+  await center.handleUserCardClick();
+  assert.equal(center.data.currAuthStep, 2);
+  assert.equal(center.data.userInfo.id, wechatProfile.id);
+  for (const kind of ['home', 'list', 'detail']) {
+    const confirmed = wechatPages(new Map(values));
+    await addTarget(confirmed, kind)();
+    assert.match(confirmed.dialogs[0].content, /登录后即可将商品加入购物车/);
+    assert.deepEqual(confirmed.calls, ['wx.login', 'POST auth/wechat', 'POST cart'], kind);
+    const canceled = wechatPages(new Map(values), { cancel: true });
+    await addTarget(canceled, kind)();
+    assert.equal(canceled.dialogs.length, 1);
+    assert.deepEqual(canceled.calls, [], kind);
+    assert.equal(canceled.platform.api.authenticated(), false);
+  }
 });
 
 test('人工转账：结算、待付重进、上传、店长看图核款及买家状态', async (t) => {

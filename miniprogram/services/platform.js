@@ -5,12 +5,16 @@ import { createClient } from './api/index';
 import { createCatalogCache } from './catalogCache';
 
 const settings = runtimeConfig.api;
+const cache = new Map();
 export const demo = config.useMock ? require('./offline/index').demo : null;
 let directory = demo ? null : createCatalogCache(settings, wx);
 export const api = demo
   ? null
   : createClient({
       ...settings,
+      wechatAppId: settings.mode === 'wechat' ? runtimeConfig.wechat.appId : undefined,
+      onProfile: saveProfile,
+      onSessionClear: () => cache.clear(),
       onCatalogChange: () => directory.clear(),
       onSiteChange(site) {
         directory.clear();
@@ -26,8 +30,6 @@ const accountKey =
   config.development && 'shop:' + settings.origin + ':' + settings.tenant + ':account';
 let account = accountKey && wx.getStorageSync(accountKey);
 if (!accounts.includes(account)) account = accounts[0];
-let cache = new Map();
-let pendingLogin;
 
 // 页面间传值只在当前身份的进程内有效。离线演示沿用自己的持久快照。
 export const storage = demo
@@ -45,10 +47,6 @@ export function currentAccount() {
 export function logout() {
   if (demo) return localStorage.removeStorageSync('userInfo');
   api.logout();
-  pendingLogin = null;
-  cache = new Map();
-  // 微信用户主动退出后，返回个人中心时保留未登录状态。
-  if (!config.development) cache.set('signedOut', true);
 }
 
 export function selectAccount(next) {
@@ -66,19 +64,20 @@ export function saveProfile(user) {
   return profile;
 }
 
-export async function shop() {
-  if (api.authenticated()) return api;
-  if (!pendingLogin) {
-    const login = api.login(config.development ? account : undefined).then(saveProfile);
-    pendingLogin = login;
-    try {
-      await login;
-      cache.delete('signedOut');
-    } finally {
-      if (pendingLogin === login) pendingLogin = null;
-    }
+export async function returningUser() {
+  if (!demo) await api.resume();
+  return storage.getStorageSync('userInfo');
+}
+
+export async function shop({ explicitLogin = false } = {}) {
+  if (api.hasSession()) {
+    await api.resume();
+  } else if (api.signedOut() && !explicitLogin) {
+    wx.switchTab({ url: '/pages/usercenter/index' });
+    wx.showToast({ title: '请先登录', icon: 'none' });
+    throw Object.assign(new Error('请先登录'), { code: 'UNAUTHORIZED', status: 401 });
   } else {
-    await pendingLogin;
+    await api.login(config.development ? account : undefined);
   }
   return api;
 }

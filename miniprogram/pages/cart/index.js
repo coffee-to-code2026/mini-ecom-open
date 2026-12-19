@@ -1,6 +1,6 @@
 import { config } from '../../config/index';
 import { dispatchLogin } from '../../services/common/login';
-import { storage } from '../../services/platform';
+import { returningUser, storage } from '../../services/platform';
 import Dialog from 'tdesign-miniprogram/dialog/index';
 import Toast from 'tdesign-miniprogram/toast/index';
 import {
@@ -20,13 +20,14 @@ Page({
     totalAmount: 0,
     selectedGoodsCount: 0,
     isLogin: false,
+    authState: 'loading',
   },
 
   openId: '',
 
   async onShow() {
     this.getTabBar().init();
-    this.loadCartData();
+    return this.loadCartData();
   },
 
   /**
@@ -34,23 +35,22 @@ Page({
    * loadCartData
    */
   async loadCartData() {
-    let userInfo = storage.getStorageSync('userInfo');
-    if (!userInfo && config.development) {
-      try {
-        userInfo = await dispatchLogin();
-      } catch (error) {
-        wx.showToast({ title: error.message, icon: 'none' });
-        return;
-      }
+    this.setData({ authState: 'loading' });
+    let userInfo;
+    try {
+      userInfo = config.development ? await dispatchLogin() : await returningUser();
+    } catch (error) {
+      this.showLoginError(error);
+      return;
     }
     if (userInfo && userInfo._openid) {
       // 状态一：用户已登录
-      this.setData({ isLogin: true });
       this.openId = userInfo._openid;
       await this.fetchCartData();
     } else {
       // 状态二：用户未登录
       this.setData({
+        authState: 'ready',
         isLogin: false,
         cartList: [],
         invalidList: [],
@@ -58,22 +58,24 @@ Page({
         totalAmount: 0,
         selectedGoodsCount: 0,
       });
-      Dialog.confirm({
-        title: '您尚未登录',
-        content: '登录后即可查看您的购物车商品',
-        confirmBtn: '去登录',
-        cancelBtn: '再逛逛',
-      })
-        .then(() => {
-          // 用户点击“去登录”，跳转到个人中心页
-          this.navigateToLogin();
-        })
-        .catch(() => {
-          // 用户点击“再逛逛”，停留在当前页面
-          // 可以选择跳转到首页
-          this.navigateToHome();
+      try {
+        await Dialog.confirm({
+          title: '您尚未登录',
+          content: '登录后即可查看您的购物车商品',
+          confirmBtn: '去登录',
+          cancelBtn: '再逛逛',
         });
+      } catch {
+        return this.navigateToHome();
+      }
+      return this.navigateToLogin();
     }
+  },
+
+  showLoginError(error) {
+    if (error.code === 'SESSION_CHANGED') return;
+    this.setData({ authState: 'error', isLogin: false });
+    wx.showToast({ title: error.message, icon: 'none' });
   },
 
   // 拉取购物车数据
@@ -97,6 +99,8 @@ Page({
       const selectedGoodsCount = selectedGoods.reduce((sum, item) => sum + item.quantity, 0);
 
       this.setData({
+        isLogin: true,
+        authState: 'ready',
         cartList,
         invalidList,
         isAllSelected: cartList.length > 0 && cartList.every((i) => i.isSelected),
@@ -104,6 +108,10 @@ Page({
         selectedGoodsCount,
       });
     } catch (error) {
+      if (error.code === 'SESSION_CHANGED') return;
+      if (this.data.authState === 'loading' || error.code === 'IDENTITY_MISMATCH') {
+        this.setData({ authState: 'error', isLogin: false });
+      }
       console.error('获取购物车数据失败:', error);
       Toast({
         context: this,
@@ -357,10 +365,14 @@ Page({
     });
   },
 
-  // 跳转登录页
-  navigateToLogin() {
-    wx.switchTab({
-      url: '/pages/usercenter/index',
-    });
+  async navigateToLogin() {
+    this.setData({ authState: 'loading' });
+    try {
+      await dispatchLogin();
+    } catch (error) {
+      this.showLoginError(error);
+      return;
+    }
+    return this.loadCartData();
   },
 });
